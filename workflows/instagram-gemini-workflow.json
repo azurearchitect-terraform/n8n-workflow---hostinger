@@ -1,0 +1,1322 @@
+{
+  "id": "b7a1f3d0-4c9e-4b2a-9f1d-100000000002",
+  "name": "Instagram AI Manager (Direct Gemini + Google Sheets Approval)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        144
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "manual-trigger-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "read-content-sheet-1",
+      "name": "Read Content Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        288,
+        224
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst toPublish = [];\nconst toGenerate = [];\nlet needsApprovalCount = 0;\n\nfor (const item of items) {\n  const row = item.json || {};\n  const hasAnyData = row.row_number !== undefined || row.Topic || row.Image_URL || row.Caption || row.Status;\n  if (!hasAnyData) continue;\n\n  const status = String(row.Status || '').trim().toLowerCase();\n  const topic = String(row.Topic || '').trim();\n  const imageUrl = String(row.Image_URL || '').trim();\n  const caption = String(row.Caption || '').trim();\n\n  if (status === 'approved') {\n    toPublish.push({\n      json: {\n        ...row,\n        Topic: topic,\n        Image_URL: imageUrl,\n        Caption: caption,\n        _action: 'publish'\n      }\n    });\n  } else if (status === 'needs approval') {\n    needsApprovalCount++;\n  } else if (status === '' || status === 'new' || status === 'draft' || status === 'generate') {\n    toGenerate.push({\n      json: {\n        ...row,\n        Topic: topic,\n        Image_URL: imageUrl,\n        Image_Prompt: String(row.Image_Prompt || '').trim(),\n        Caption: caption,\n        Status: String(row.Status || '').trim(),\n        IG_Post_ID: String(row.IG_Post_ID || '').trim(),\n        Notes: String(row.Notes || '').trim(),\n        _action: 'generate',\n        _rowMode: row.row_number ? 'update' : 'append'\n      }\n    });\n  }\n}\n\nif (toPublish.length === 0 && toGenerate.length === 0 && needsApprovalCount === 0) {\n  toGenerate.push({\n    json: {\n      Topic: '',\n      Image_URL: '',\n      Image_Prompt: '',\n      Caption: '',\n      Status: 'New',\n      IG_Post_ID: '',\n      Notes: '',\n      _action: 'generate',\n      _rowMode: 'append'\n    }\n  });\n}\n\nreturn [...toPublish, ...toGenerate];"
+      },
+      "id": "route-rows-1",
+      "name": "Route Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-publish",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "publish",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-publish-1",
+      "name": "Is Approved to Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-url",
+              "leftValue": "={{ $json.Image_URL }}",
+              "rightValue": "https://",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            },
+            {
+              "id": "cond-valid-caption",
+              "leftValue": "={{ $json.Caption }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-valid-post-1",
+      "name": "Validate Approved Post",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $('Workflow Config').first().json.ig_business_account_id }}/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ image_url: $json.Image_URL, caption: $json.Caption, access_token: $('Workflow Config').first().json.ig_access_token }) }}",
+        "options": {}
+      },
+      "id": "ig-create-media-1",
+      "name": "IG Step 1: Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        -32
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-creation-id",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-creation-id-1",
+      "name": "Has Creation ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        -32
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "wait-ig-media-1",
+      "name": "Wait for IG Media",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -96
+      ],
+      "webhookId": "d8197c00-5fcb-44dc-bf0a-85c36949336e"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $('Workflow Config').first().json.ig_business_account_id }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $json.id, access_token: $('Workflow Config').first().json.ig_access_token }) }}",
+        "options": {}
+      },
+      "id": "ig-publish-media-1",
+      "name": "IG Step 2: Publish Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        -96
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Validate Approved Post').item.json; } catch (e) { orig = $('Validate Approved Post').all()[$itemIndex]?.json || {}; }\nconst res = $input.item.json || {};\nconst ok = Boolean(res.id);\n\nreturn {\n  row_number: orig.row_number,\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Status: ok ? 'Posted' : 'Error',\n  IG_Post_ID: ok ? String(res.id) : (orig.IG_Post_ID || ''),\n  Notes: ok ? ('Published on ' + new Date().toISOString()) : ('Publish failed: ' + JSON.stringify(res.error || res))\n};"
+      },
+      "id": "prep-published-1",
+      "name": "Prepare Published Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-update-posted-1",
+      "name": "Update Sheet Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2480,
+        -96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Validate Approved Post').item.json; } catch (e) { orig = $('Validate Approved Post').all()[$itemIndex]?.json || {}; }\nconst res = $input.item.json || {};\n\nreturn {\n  row_number: orig.row_number,\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Status: 'Error',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Notes: 'IG container error: ' + JSON.stringify(res.error || res)\n};"
+      },
+      "id": "prep-container-err-1",
+      "name": "Prepare Container Error Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-update-pub-err-1",
+      "name": "Update Sheet Publish Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orig = $input.item.json || {};\nreturn {\n  row_number: orig.row_number,\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Status: 'Error',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Notes: 'Cannot publish: both a public https:// Image_URL and Caption are required.'\n};"
+      },
+      "id": "prep-invalid-1",
+      "name": "Prepare Invalid Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-mark-invalid-1",
+      "name": "Mark Invalid Approved Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1520,
+        160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-generate",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "generate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-generate-1",
+      "name": "Needs AI Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-need-img",
+              "leftValue": "={{ $json.needsImageGen }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-need-image-1",
+      "name": "Needs Image Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Instagram AI Manager (Direct Gemini + Google Sheets Approval)\n\n**1. Edit `Workflow Config` node:**\n- `gemini_api_key`: Your Google AI Studio Gemini API key\n- `gemini_chat_model`: `gemini-2.5-flash` (free or paid key)\n- `gemini_image_model`: `gemini-2.5-flash-image` (requires billed Gemini key)\n- `imgbb_api_key`: Optional free API key from https://api.imgbb.com to auto-host generated images as public `https://` URLs for Instagram\n- `ig_business_account_id` & `ig_access_token`: From Meta Developer App (Instagram Graph API)\n\n**2. Google Sheet (`Instagram AI Content Queue`, tab `Sheet1`):**\n`Topic` | `Image_URL` | `Image_Prompt` | `Caption` | `Status` | `IG_Post_ID` | `Notes`\n\n**3. Human Approval Flow:**\n- Add/edit a row with `Status = New` -> Gemini generates `Caption` + `Image_Prompt` + image and sets `Status = Needs Approval`.\n- Review in Google Sheets, verify `Image_URL` (`https://...`), and set `Status = Approved` -> next run publishes to Instagram.",
+        "height": 360,
+        "width": 960,
+        "color": 5
+      },
+      "id": "sticky-setup-guide-gem",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "gcfg-1",
+              "name": "gemini_api_key",
+              "value": "YOUR_GEMINI_API_KEY",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-2",
+              "name": "gemini_chat_model",
+              "value": "gemini-3.5-flash",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-3",
+              "name": "gemini_image_model",
+              "value": "gemini-3.1-flash-image",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-4",
+              "name": "imgbb_api_key",
+              "value": "YOUR_IMGBB_API_KEY",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-5",
+              "name": "brand_niche",
+              "value": "Astrology, Hoodoo, Indian Tantra, Vastu Shastra, and Demonology (educational lore, planetary alignments, Vastu energy principles, traditional symbolism, and spiritual practices)",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-6",
+              "name": "brand_tone",
+              "value": "Mystical, respectful, and educational: strong opening hook + clear cultural/esoteric insight + reflective call-to-action + 6-10 relevant hashtags (#Astrology #VastuShastra #IndianTantra #Hoodoo #Demonology #EsotericWisdom)",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-7",
+              "name": "ig_business_account_id",
+              "value": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID",
+              "type": "string"
+            },
+            {
+              "id": "gcfg-8",
+              "name": "ig_access_token",
+              "value": "YOUR_META_GRAPH_API_ACCESS_TOKEN",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "workflow-config-gem-1",
+      "name": "Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        40,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nconst row = $input.item.json;\n\nconst topicLine = row.Topic\n  ? `Use this exact topic: \"${row.Topic}\"`\n  : `Invent a fresh, high-engagement Instagram post topic in this niche: \"${cfg.brand_niche}\".`;\n\nconst systemPrompt = `You are an expert Instagram content strategist. Respond ONLY with valid JSON containing exactly three string keys: \"topic\", \"caption\", and \"image_prompt\".`;\n\nconst userPrompt = `${topicLine}\nTone & style: ${cfg.brand_tone}\nRequirements:\n- \"topic\": short 4-10 word topic summary (keep existing topic if provided).\n- \"caption\": ready-to-post Instagram caption with a strong hook, concise value, a call-to-action, and 6-10 relevant hashtags.\n- \"image_prompt\": detailed square (1:1) visual description suitable for Gemini image generation (no text overlays unless essential).`;\n\nreturn {\n  ...row,\n  geminiChatPayload: {\n    systemInstruction: {\n      parts: [{ text: systemPrompt }]\n    },\n    contents: [\n      {\n        role: 'user',\n        parts: [{ text: userPrompt }]\n      }\n    ],\n    generationConfig: {\n      temperature: 0.7,\n      responseMimeType: 'application/json'\n    }\n  }\n};"
+      },
+      "id": "build-ai-prompt-gem-1",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Workflow Config').first().json.gemini_chat_model || 'gemini-3.5-flash' }}:generateContent?key={{ $('Workflow Config').first().json.gemini_api_key }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiChatPayload) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "gemini-chat-1",
+      "name": "Gemini Chat (Generate Content)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        380
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Build AI Prompt').item.json; } catch (e) { orig = $('Build AI Prompt').all()[$itemIndex]?.json || {}; }\n\nconst resp = $input.item.json || {};\nif (resp.error) {\n  throw new Error('Gemini Chat error: ' + (resp.error.message || JSON.stringify(resp.error)));\n}\n\nconst parts = resp.candidates?.[0]?.content?.parts || [];\nconst rawText = parts.map((p) => p.text || '').join('').trim();\n\nlet parsed = {};\ntry {\n  const cleaned = rawText.replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/i, '').trim();\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = JSON.parse(match ? match[0] : cleaned);\n} catch (e) {\n  parsed = {\n    topic: orig.Topic || 'AI Generated Post',\n    caption: rawText || '',\n    image_prompt: orig.Image_Prompt || 'Mystical square editorial artwork'\n  };\n}\n\nconst finalTopic = orig.Topic || String(parsed.topic || '').trim();\nconst finalCaption = String(parsed.caption || orig.Caption || '').trim();\nconst finalImagePrompt = String(parsed.image_prompt || orig.Image_Prompt || '').trim();\nconst existingImageUrl = orig.Image_URL || '';\n\nreturn {\n  row_number: orig.row_number,\n  _rowMode: orig._rowMode || (orig.row_number ? 'update' : 'append'),\n  Topic: finalTopic,\n  Image_URL: existingImageUrl,\n  Image_Prompt: finalImagePrompt,\n  Caption: finalCaption,\n  IG_Post_ID: orig.IG_Post_ID || '',\n  needsImageGen: !existingImageUrl\n};"
+      },
+      "id": "parse-ai-content-gem-1",
+      "name": "Parse AI Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Workflow Config').first().json.gemini_image_model || 'gemini-3.1-flash-image' }}:generateContent?key={{ $('Workflow Config').first().json.gemini_api_key }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: $json.Image_Prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } } }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "gemini-image-1",
+      "name": "Gemini Image Gen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        280
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let draft = {};\ntry { draft = $('Parse AI Content').item.json; } catch (e) { draft = $('Parse AI Content').all()[$itemIndex]?.json || {}; }\n\nconst cfg = $('Workflow Config').first().json;\nconst imgResp = $input.item.json || {};\nconst parts = imgResp.candidates?.[0]?.content?.parts || [];\nconst inlinePart = parts.find((p) => p.inlineData && p.inlineData.data);\nconst base64Data = inlinePart?.inlineData?.data || '';\nconst errMsg = imgResp.error?.message || (imgResp.message ? String(imgResp.message) : '');\nconst hasImgbbKey = Boolean(String(cfg.imgbb_api_key || '').trim());\n\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Topic: draft.Topic,\n  Image_URL: '',\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  IG_Post_ID: draft.IG_Post_ID || '',\n  _imageBase64: base64Data,\n  _imageError: errMsg,\n  _canUploadImgbb: Boolean(base64Data && hasImgbbKey)\n};"
+      },
+      "id": "extract-gemini-img-1",
+      "name": "Extract Gemini Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-imgbb",
+              "leftValue": "={{ $json._canUploadImgbb }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-imgbb-1",
+      "name": "Can Upload to ImgBB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2720,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.imgbb.com/1/upload?key={{ $('Workflow Config').first().json.imgbb_api_key }}",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image",
+              "value": "={{ $json._imageBase64 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "upload-imgbb-1",
+      "name": "Upload Image to ImgBB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2960,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let draft = {};\ntry { draft = $('Extract Gemini Image').item.json; } catch (e) { draft = $('Extract Gemini Image').all()[$itemIndex]?.json || {}; }\n\nconst up = $input.item.json || {};\nconst hostedUrl = up.data?.url || up.data?.display_url || '';\n\nconst note = hostedUrl\n  ? 'Gemini caption & image generated and hosted via ImgBB. Review and set Status=Approved to publish.'\n  : 'Gemini image generated, but ImgBB upload failed: ' + JSON.stringify(up.error || up.message || up);\n\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Topic: draft.Topic,\n  Image_URL: hostedUrl,\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: note\n};"
+      },
+      "id": "merge-image-result-gem-1",
+      "name": "Merge Image Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $input.item.json || {};\nlet note = '';\nif (draft._imageBase64) {\n  note = 'Gemini generated the image (base64), but imgbb_api_key is empty in Workflow Config. Add a free ImgBB key or paste a public https:// Image_URL before approving.';\n} else {\n  const reason = draft._imageError || 'check Gemini billing or image model name';\n  note = `Gemini caption ready. Image not generated (${reason}). Paste a public https:// Image_URL before setting Status=Approved.`;\n}\n\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Topic: draft.Topic,\n  Image_URL: '',\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: note\n};"
+      },
+      "id": "prep-draft-no-imgbb-1",
+      "name": "Prepare Draft (No ImgBB Upload)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $input.item.json || {};\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Topic: draft.Topic,\n  Image_URL: draft.Image_URL,\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: 'Gemini caption generated using your Image_URL. Review and set Status=Approved to publish.'\n};"
+      },
+      "id": "prep-draft-existing-img-gem-1",
+      "name": "Prepare Sheet Draft (Existing Image)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-row-mode",
+              "leftValue": "={{ $json._rowMode }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-existing-row-gem-1",
+      "name": "Is Existing Row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3460,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-update-draft-gem-1",
+      "name": "Update Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3720,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-append-draft-gem-1",
+      "name": "Append Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3720,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-over-items-1",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        640,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "wait-between-rows-1",
+      "name": "Wait Between Rows",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3960,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "Read Content Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Sheet": {
+      "main": [
+        [
+          {
+            "node": "Route Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Approved to Publish?": {
+      "main": [
+        [
+          {
+            "node": "Validate Approved Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs AI Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Approved Post": {
+      "main": [
+        [
+          {
+            "node": "IG Step 1: Create Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Invalid Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Step 1: Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Has Creation ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Creation ID?": {
+      "main": [
+        [
+          {
+            "node": "Wait for IG Media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Container Error Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for IG Media": {
+      "main": [
+        [
+          {
+            "node": "IG Step 2: Publish Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Step 2: Publish Media": {
+      "main": [
+        [
+          {
+            "node": "Prepare Published Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Published Row": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Container Error Row": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Publish Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invalid Row": {
+      "main": [
+        [
+          {
+            "node": "Mark Invalid Approved Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs AI Generation?": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Chat (Generate Content)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Content": {
+      "main": [
+        [
+          {
+            "node": "Needs Image Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Image Generation?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Image Gen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Sheet Draft (Existing Image)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Image Result": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sheet Draft (Existing Image)": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Existing Row?": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat (Generate Content)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Image Gen": {
+      "main": [
+        [
+          {
+            "node": "Extract Gemini Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Gemini Image": {
+      "main": [
+        [
+          {
+            "node": "Can Upload to ImgBB?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Upload to ImgBB?": {
+      "main": [
+        [
+          {
+            "node": "Upload Image to ImgBB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Draft (No ImgBB Upload)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Image to ImgBB": {
+      "main": [
+        [
+          {
+            "node": "Merge Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Draft (No ImgBB Upload)": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Is Approved to Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet Draft": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Sheet Draft": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet Posted": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet Publish Error": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Invalid Approved Row": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between Rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "tags": []
+}

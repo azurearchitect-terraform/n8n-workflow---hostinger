@@ -1,0 +1,1046 @@
+{
+  "id": "b7a1f3d0-4c9e-4b2a-9f1d-100000000001",
+  "name": "Instagram AI Manager (OmniRoute + Google Sheets Approval)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Instagram AI Manager (OmniRoute + Google Sheets Approval)\n\n**1. Edit `Workflow Config` node:**\n- `omniroute_base_url`: `http://localhost:20128/v1` (if OmniRoute is on your laptop and n8n is on your desktop, use your laptop LAN IP, e.g. `http://192.168.1.50:20128/v1`)\n- `omniroute_api_key`: Your OmniRoute API key (leave empty if keyless auto-route is enabled)\n- `omniroute_chat_model`: `auto` (or any OmniRoute model alias)\n- `omniroute_image_model`: `openai/gpt-image-2` (or your configured OmniRoute image model)\n- `ig_business_account_id` & `ig_access_token`: From Meta Developer App (Instagram Graph API)\n\n**2. Google Sheet Columns (Row 1 headers):**\n`Topic` | `Image_URL` | `Image_Prompt` | `Caption` | `Status` | `IG_Post_ID` | `Notes`\n\n**3. Human Approval Flow:**\n- Add a row with `Status = New` (leave `Topic` or `Image_URL` blank for AI to generate, or fill them in) -> workflow generates missing fields and sets `Status = Needs Approval`.\n- Review in Google Sheets, edit if needed, and change `Status` to `Approved` -> next run publishes to Instagram and sets `Status = Posted`.",
+        "height": 340,
+        "width": 920,
+        "color": 4
+      },
+      "id": "sticky-setup-guide",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "manual-trigger-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-1",
+              "name": "omniroute_base_url",
+              "value": "http://localhost:20128/v1",
+              "type": "string"
+            },
+            {
+              "id": "cfg-2",
+              "name": "omniroute_api_key",
+              "value": "YOUR_OMNIROUTE_API_KEY",
+              "type": "string"
+            },
+            {
+              "id": "cfg-3",
+              "name": "omniroute_chat_model",
+              "value": "auto",
+              "type": "string"
+            },
+            {
+              "id": "cfg-4",
+              "name": "omniroute_image_model",
+              "value": "openai/gpt-image-2",
+              "type": "string"
+            },
+            {
+              "id": "cfg-5",
+              "name": "brand_niche",
+              "value": "AI tools, tech productivity, and automation tips",
+              "type": "string"
+            },
+            {
+              "id": "cfg-6",
+              "name": "brand_tone",
+              "value": "Engaging, practical, concise hook + value + call-to-action + 5-8 relevant hashtags",
+              "type": "string"
+            },
+            {
+              "id": "cfg-7",
+              "name": "ig_business_account_id",
+              "value": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-8",
+              "name": "ig_access_token",
+              "value": "YOUR_META_GRAPH_API_ACCESS_TOKEN",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "workflow-config-1",
+      "name": "Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        40,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "read-content-sheet-1",
+      "name": "Read Content Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        280,
+        220
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst toPublish = [];\nconst toGenerate = [];\nlet needsApprovalCount = 0;\n\nfor (const item of items) {\n  const row = item.json || {};\n  const hasAnyData = row.row_number !== undefined || row.Topic || row.Image_URL || row.Caption || row.Status;\n  if (!hasAnyData) continue;\n\n  const status = String(row.Status || '').trim().toLowerCase();\n  const topic = String(row.Topic || '').trim();\n  const imageUrl = String(row.Image_URL || '').trim();\n  const caption = String(row.Caption || '').trim();\n\n  if (status === 'approved') {\n    toPublish.push({\n      json: {\n        ...row,\n        Topic: topic,\n        Image_URL: imageUrl,\n        Caption: caption,\n        _action: 'publish'\n      }\n    });\n  } else if (status === 'needs approval') {\n    needsApprovalCount++;\n  } else if (status === '' || status === 'new' || status === 'draft' || status === 'generate') {\n    toGenerate.push({\n      json: {\n        ...row,\n        Topic: topic,\n        Image_URL: imageUrl,\n        Image_Prompt: String(row.Image_Prompt || '').trim(),\n        Caption: caption,\n        Status: String(row.Status || '').trim(),\n        IG_Post_ID: String(row.IG_Post_ID || '').trim(),\n        Notes: String(row.Notes || '').trim(),\n        _action: 'generate',\n        _rowMode: row.row_number ? 'update' : 'append'\n      }\n    });\n  }\n}\n\nif (toPublish.length === 0 && toGenerate.length === 0 && needsApprovalCount === 0) {\n  toGenerate.push({\n    json: {\n      Topic: '',\n      Image_URL: '',\n      Image_Prompt: '',\n      Caption: '',\n      Status: 'New',\n      IG_Post_ID: '',\n      Notes: '',\n      _action: 'generate',\n      _rowMode: 'append'\n    }\n  });\n}\n\nreturn [...toPublish, ...toGenerate];"
+      },
+      "id": "route-rows-1",
+      "name": "Route Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-publish",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "publish",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-publish-1",
+      "name": "Is Approved to Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-url",
+              "leftValue": "={{ $json.Image_URL }}",
+              "rightValue": "https://",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            },
+            {
+              "id": "cond-valid-caption",
+              "leftValue": "={{ $json.Caption }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-valid-post-1",
+      "name": "Validate Approved Post",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1020,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $('Workflow Config').first().json.ig_business_account_id }}/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ image_url: $json.Image_URL, caption: $json.Caption, access_token: $('Workflow Config').first().json.ig_access_token }) }}",
+        "options": {}
+      },
+      "id": "ig-create-media-1",
+      "name": "IG Step 1: Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        -40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-creation-id",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-creation-id-1",
+      "name": "Has Creation ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "id": "wait-ig-media-1",
+      "name": "Wait for IG Media",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $('Workflow Config').first().json.ig_business_account_id }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $json.id, access_token: $('Workflow Config').first().json.ig_access_token }) }}",
+        "options": {}
+      },
+      "id": "ig-publish-media-1",
+      "name": "IG Step 2: Publish Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Validate Approved Post').item.json; } catch (e) { orig = $('Validate Approved Post').all()[$itemIndex]?.json || {}; }\nconst res = $input.item.json || {};\nconst ok = Boolean(res.id);\n\nreturn {\n  row_number: orig.row_number,\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Status: ok ? 'Posted' : 'Error',\n  IG_Post_ID: ok ? String(res.id) : (orig.IG_Post_ID || ''),\n  Notes: ok ? ('Published on ' + new Date().toISOString()) : ('Publish failed: ' + JSON.stringify(res.error || res))\n};"
+      },
+      "id": "prep-published-1",
+      "name": "Prepare Published Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-update-posted-1",
+      "name": "Update Sheet Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2480,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Validate Approved Post').item.json; } catch (e) { orig = $('Validate Approved Post').all()[$itemIndex]?.json || {}; }\nconst res = $input.item.json || {};\n\nreturn {\n  row_number: orig.row_number,\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Status: 'Error',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Notes: 'IG container error: ' + JSON.stringify(res.error || res)\n};"
+      },
+      "id": "prep-container-err-1",
+      "name": "Prepare Container Error Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-update-pub-err-1",
+      "name": "Update Sheet Publish Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orig = $input.item.json || {};\nreturn {\n  row_number: orig.row_number,\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Status: 'Error',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Notes: 'Cannot publish: both a public https:// Image_URL and Caption are required.'\n};"
+      },
+      "id": "prep-invalid-1",
+      "name": "Prepare Invalid Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-mark-invalid-1",
+      "name": "Mark Invalid Approved Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1520,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-generate",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "generate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-generate-1",
+      "name": "Needs AI Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1020,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nconst row = $input.item.json;\n\nconst topicLine = row.Topic\n  ? `Use this exact topic: \"${row.Topic}\"`\n  : `Invent a fresh, high-engagement Instagram post topic in this niche: \"${cfg.brand_niche}\".`;\n\nconst systemPrompt = `You are an expert Instagram content strategist. Respond ONLY with valid JSON containing exactly three string keys: \"topic\", \"caption\", and \"image_prompt\". Do not wrap in markdown code fences.`;\n\nconst userPrompt = `${topicLine}\nTone & style: ${cfg.brand_tone}\nRequirements:\n- \"topic\": short 4-10 word topic summary (keep existing topic if provided).\n- \"caption\": ready-to-post Instagram caption with a strong hook, concise value, a call-to-action, and 5-8 relevant hashtags.\n- \"image_prompt\": detailed square (1:1) visual description suitable for an AI image generator (no text overlays unless essential).`;\n\nreturn {\n  ...row,\n  authHeader: cfg.omniroute_api_key ? `Bearer ${cfg.omniroute_api_key}` : 'Bearer omniroute-local',\n  chatPayload: {\n    model: cfg.omniroute_chat_model || 'auto',\n    temperature: 0.7,\n    messages: [\n      { role: 'system', content: systemPrompt },\n      { role: 'user', content: userPrompt }\n    ]\n  }\n};"
+      },
+      "id": "build-ai-prompt-1",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Workflow Config').first().json.omniroute_base_url }}/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authHeader }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.chatPayload) }}",
+        "options": {}
+      },
+      "id": "omniroute-chat-1",
+      "name": "OmniRoute Chat (Generate Content)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Build AI Prompt').item.json; } catch (e) { orig = $('Build AI Prompt').all()[$itemIndex]?.json || {}; }\n\nconst resp = $input.item.json || {};\nconst rawText = resp.choices?.[0]?.message?.content || '';\n\nlet parsed = {};\ntry {\n  const cleaned = rawText.replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/i, '').trim();\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = JSON.parse(match ? match[0] : cleaned);\n} catch (e) {\n  parsed = {\n    topic: orig.Topic || 'AI Generated Post',\n    caption: rawText || '',\n    image_prompt: orig.Image_Prompt || 'Mystical square editorial artwork'\n  };\n}\n\nconst finalTopic = orig.Topic || String(parsed.topic || '').trim();\nconst finalCaption = String(parsed.caption || orig.Caption || '').trim();\nconst finalImagePrompt = String(parsed.image_prompt || orig.Image_Prompt || '').trim();\nconst existingImageUrl = orig.Image_URL || '';\n\nreturn {\n  row_number: orig.row_number,\n  _rowMode: orig._rowMode || (orig.row_number ? 'update' : 'append'),\n  Topic: finalTopic,\n  Image_URL: existingImageUrl,\n  Image_Prompt: finalImagePrompt,\n  Caption: finalCaption,\n  IG_Post_ID: orig.IG_Post_ID || '',\n  needsImageGen: !existingImageUrl,\n  authHeader: orig.authHeader\n};"
+      },
+      "id": "parse-ai-content-1",
+      "name": "Parse AI Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-need-img",
+              "leftValue": "={{ $json.needsImageGen }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-need-image-1",
+      "name": "Needs Image Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Workflow Config').first().json.omniroute_base_url }}/images/generations",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authHeader }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Workflow Config').first().json.omniroute_image_model || 'openai/gpt-image-2', prompt: $json.Image_Prompt, size: '1024x1024' }) }}",
+        "options": {}
+      },
+      "id": "omniroute-image-1",
+      "name": "OmniRoute Image Gen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let draft = {};\ntry { draft = $('Parse AI Content').item.json; } catch (e) { draft = $('Parse AI Content').all()[$itemIndex]?.json || {}; }\n\nconst imgResp = $input.item.json || {};\nconst imgUrl = imgResp.data?.[0]?.url || '';\nconst hasBase64 = Boolean(imgResp.data?.[0]?.b64_json);\n\nlet note = '';\nif (imgUrl) {\n  note = 'AI caption & image URL generated. Review and set Status=Approved to publish.';\n} else if (hasBase64) {\n  note = 'OmniRoute returned base64 image (Instagram requires a public https:// Image_URL). Host image or switch to a URL image model before approving.';\n} else {\n  const errMsg = imgResp.error?.message || 'Image model not configured or unavailable';\n  note = `AI caption ready. Image not auto-generated (${errMsg}). Paste a public https:// Image_URL before setting Status=Approved.`;\n}\n\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Topic: draft.Topic,\n  Image_URL: imgUrl,\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: note\n};"
+      },
+      "id": "merge-image-result-1",
+      "name": "Merge Image Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $input.item.json || {};\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Topic: draft.Topic,\n  Image_URL: draft.Image_URL,\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: 'AI caption generated using your Image_URL. Review and set Status=Approved to publish.'\n};"
+      },
+      "id": "prep-draft-existing-img-1",
+      "name": "Prepare Sheet Draft (Existing Image)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-row-mode",
+              "leftValue": "={{ $json._rowMode }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-existing-row-1",
+      "name": "Is Existing Row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2740,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-update-draft-1",
+      "name": "Update Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3000,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-append-draft-1",
+      "name": "Append Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3000,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "Read Content Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Sheet": {
+      "main": [
+        [
+          {
+            "node": "Route Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Rows": {
+      "main": [
+        [
+          {
+            "node": "Is Approved to Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Approved to Publish?": {
+      "main": [
+        [
+          {
+            "node": "Validate Approved Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs AI Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Approved Post": {
+      "main": [
+        [
+          {
+            "node": "IG Step 1: Create Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Invalid Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Step 1: Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Has Creation ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Creation ID?": {
+      "main": [
+        [
+          {
+            "node": "Wait for IG Media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Container Error Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for IG Media": {
+      "main": [
+        [
+          {
+            "node": "IG Step 2: Publish Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Step 2: Publish Media": {
+      "main": [
+        [
+          {
+            "node": "Prepare Published Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Published Row": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Container Error Row": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Publish Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invalid Row": {
+      "main": [
+        [
+          {
+            "node": "Mark Invalid Approved Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs AI Generation?": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "OmniRoute Chat (Generate Content)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OmniRoute Chat (Generate Content)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Content": {
+      "main": [
+        [
+          {
+            "node": "Needs Image Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Image Generation?": {
+      "main": [
+        [
+          {
+            "node": "OmniRoute Image Gen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Sheet Draft (Existing Image)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OmniRoute Image Gen": {
+      "main": [
+        [
+          {
+            "node": "Merge Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Image Result": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sheet Draft (Existing Image)": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Existing Row?": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,3490 @@
+{
+  "id": "b7a1f3d0-4c9e-4b2a-9f1d-100000000003",
+  "name": "Instagram Studio (Web Dashboard + Gemini + Custom Posts)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ig-studio",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-studio-ui",
+      "name": "Webhook: Studio UI",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -200,
+        -360
+      ],
+      "webhookId": "ig-studio-ui"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "resp-studio-html",
+      "name": "Respond Studio HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        280,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ig-studio-api",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-studio-api",
+      "name": "Webhook: Studio API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -200,
+        -140
+      ],
+      "webhookId": "ig-studio-api"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "acfg-1",
+              "name": "imgbb_api_key",
+              "value": "YOUR_IMGBB_API_KEY",
+              "type": "string"
+            },
+            {
+              "id": "acfg-2",
+              "name": "static_footer",
+              "value": "📩 DM us for personal readings & consultations\n📞 Contact: +91-XXXXXXXXXX | 🌐 Link in bio",
+              "type": "string"
+            },
+            {
+              "id": "acfg-3",
+              "name": "brand_niche",
+              "value": "Astrology, Hoodoo, Indian Tantra, Vastu Shastra, and Demonology (educational lore, planetary alignments, Vastu energy principles, traditional symbolism, and spiritual practices)",
+              "type": "string"
+            },
+            {
+              "id": "acfg-users",
+              "name": "studio_users",
+              "value": "admin:CHANGE_THIS_PASSWORD",
+              "type": "string"
+            },
+            {
+              "id": "acfg-sec",
+              "name": "studio_secret",
+              "value": "CHANGE_THIS_RANDOM_SECRET",
+              "type": "string"
+            },
+            {
+              "id": "API Config-cn",
+              "name": "cloudinary_cloud_name",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "API Config-cp",
+              "name": "cloudinary_upload_preset",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "api-config-1",
+      "name": "API Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        40,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst makeToken = (u, p, sec) => {\n  const s = String(u) + ':' + String(p) + ':' + String(sec);\n  let h1 = 0x811c9dc5, h2 = 0x9e3779b9;\n  for (let i = 0; i < s.length; i++) {\n    const c = s.charCodeAt(i);\n    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;\n    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;\n  }\n  return u + '.' + h1.toString(36) + h2.toString(36);\n};\nconst parseUsers = (str) => String(str || '').split(',').map(x => x.trim()).filter(Boolean).map(pair => {\n  const idx = pair.indexOf(':');\n  return idx > 0 ? { u: pair.slice(0, idx).trim(), p: pair.slice(idx + 1).trim() } : null;\n}).filter(Boolean);\n\nconst cfg = $('API Config').first().json;\nconst wh = $('Webhook: Studio API').first().json;\nconst body = wh.body && typeof wh.body === 'object' ? wh.body : wh;\nconst headers = wh.headers || {};\nconst action = String(body.action || 'load');\nconst users = parseUsers(cfg.studio_users);\nconst secret = String(cfg.studio_secret || 'CHANGE_THIS_RANDOM_SECRET');\n\nconst suppliedToken = String(headers['x-studio-token'] || headers['X-Studio-Token'] || body._auth || '').trim();\nlet authUser = '';\nlet authorized = false;\n\nif (suppliedToken) {\n  for (const entry of users) {\n    if (suppliedToken === makeToken(entry.u, entry.p, secret)) {\n      authorized = true;\n      authUser = entry.u;\n      break;\n    }\n  }\n}\n\nreturn [{ json: { action, body, _authorized: authorized, _authUser: authUser } }];"
+      },
+      "id": "parse-api-req",
+      "name": "Parse API Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-load",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "load",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-load",
+      "name": "Is Load Action?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-upload",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "upload_image",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-upload",
+      "name": "Is Upload Image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.imgbb.com/1/upload?key={{ $('API Config').first().json.imgbb_api_key }}",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image",
+              "value": "={{ $json.body.imageBase64 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "api-upload-imgbb",
+      "name": "API Upload to ImgBB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const res = $input.first().json || {};\nconst url = res.data?.url || res.data?.display_url || '';\nreturn [{ json: { ok: Boolean(url), url, error: res.error?.message || res.message || '' } }];"
+      },
+      "id": "fmt-upload-resp",
+      "name": "Format Upload Resp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { ok: true } }];"
+      },
+      "id": "fmt-mutate-resp",
+      "name": "Format Mutate Resp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      },
+      "id": "resp-api-json",
+      "name": "Respond API JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2420,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "studio-schedule-1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        460
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "studio-manual-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ig-studio-run",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "wh-run-queue-1",
+      "name": "Webhook: Run Queue Now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -200,
+        780
+      ],
+      "webhookId": "ig-studio-run"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "mcfg-1",
+              "name": "gemini_api_key",
+              "value": "YOUR_GEMINI_API_KEY",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-2",
+              "name": "gemini_chat_model",
+              "value": "gemini-3.5-flash",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-3",
+              "name": "gemini_image_model",
+              "value": "gemini-3.1-flash-image",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-4",
+              "name": "imgbb_api_key",
+              "value": "YOUR_IMGBB_API_KEY",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-5",
+              "name": "brand_niche",
+              "value": "Astrology, Hoodoo, Indian Tantra, Vastu Shastra, and Demonology (educational lore, planetary alignments, Vastu energy principles, traditional symbolism, and spiritual practices)",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-6",
+              "name": "brand_tone",
+              "value": "Mystical, respectful, and educational: strong opening hook + clear cultural/esoteric insight + reflective call-to-action + 6-10 relevant hashtags (#Astrology #VastuShastra #IndianTantra #Hoodoo #Demonology #EsotericWisdom)",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-7",
+              "name": "static_footer",
+              "value": "📩 DM us for personal readings & consultations\n📞 Contact: +91-XXXXXXXXXX | 🌐 Link in bio",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-8",
+              "name": "ig_business_account_id",
+              "value": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID",
+              "type": "string"
+            },
+            {
+              "id": "mcfg-9",
+              "name": "ig_access_token",
+              "value": "YOUR_META_GRAPH_API_ACCESS_TOKEN",
+              "type": "string"
+            },
+            {
+              "id": "Workflow Config-cn",
+              "name": "cloudinary_cloud_name",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "Workflow Config-cp",
+              "name": "cloudinary_upload_preset",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "studio-config-1",
+      "name": "Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        40,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        }
+      },
+      "id": "read-sheet-1",
+      "name": "Read Content Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        760,
+        620
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-studio-1",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1140,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-pub",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "publish",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-pub-studio-1",
+      "name": "Is Approved to Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-cid",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-cid-studio-1",
+      "name": "Has Creation ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2080,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-posted-studio-1",
+      "name": "Update Sheet Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3680,
+        260
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-puberr-studio-1",
+      "name": "Update Sheet Publish Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3460,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-inv-studio-1",
+      "name": "Mark Invalid Approved Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2080,
+        560
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-gen",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "generate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-gen-studio-1",
+      "name": "Needs AI Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-aichat",
+              "leftValue": "={{ $json.needsAiChat }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-aichat-studio-1",
+      "name": "Needs AI Chat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1840,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Workflow Config').first().json.gemini_chat_model || 'gemini-3.5-flash' }}:generateContent?key={{ $('Workflow Config').first().json.gemini_api_key }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiChatPayload) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "gemini-chat-studio-1",
+      "name": "Gemini Chat (Generate Content)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        700
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-needimg",
+              "leftValue": "={{ $json.needsImageGen }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-needimg-studio-1",
+      "name": "Needs Image Generation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2800,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Workflow Config').first().json.gemini_image_model || 'gemini-3.1-flash-image' }}:generateContent?key={{ $('Workflow Config').first().json.gemini_api_key }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: $json.Image_Prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } } }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "gemini-img-studio-1",
+      "name": "Gemini Image Gen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3040,
+        700
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let draft = {};\ntry { draft = $('Needs Image Generation?').item.json; } catch (e) { draft = $('Needs Image Generation?').all()[$itemIndex]?.json || {}; }\n\nconst cfg = $('Workflow Config').first().json;\nconst imgResp = $input.item.json || {};\nconst parts = imgResp.candidates?.[0]?.content?.parts || [];\nconst inlinePart = parts.find((p) => p.inlineData && p.inlineData.data);\nconst base64Data = inlinePart?.inlineData?.data || '';\nconst errMsg = imgResp.error?.message || (imgResp.message ? String(imgResp.message) : '');\nconst hasImgbbKey = Boolean(String(cfg.imgbb_api_key || '').trim());\n\nreturn {\n  ...draft,\n  _imageBase64: base64Data,\n  _imageError: errMsg,\n  _canUploadImgbb: Boolean(base64Data && hasImgbbKey)\n};"
+      },
+      "id": "extract-img-studio-1",
+      "name": "Extract Gemini Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3280,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-imgbb-s",
+              "leftValue": "={{ $json._canUploadImgbb }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-imgbb-studio-1",
+      "name": "Can Upload to ImgBB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.imgbb.com/1/upload?key={{ $('Workflow Config').first().json.imgbb_api_key }}",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image",
+              "value": "={{ $json._imageBase64 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "upload-imgbb-studio-1",
+      "name": "Upload Image to ImgBB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3760,
+        620
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-rowmode-s",
+              "leftValue": "={{ $json._rowMode }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-rowmode-studio-1",
+      "name": "Is Existing Row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4260,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-up-draft-studio-1",
+      "name": "Update Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4520,
+        720
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "sheet-app-draft-studio-1",
+      "name": "Append Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4520,
+        900
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "wait-rows-studio-1",
+      "name": "Wait Between Rows",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4780,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Instagram Multi-Account Studio (Auth Protected)\n\n- **Web Dashboard:** http://localhost:5678/webhook/ig-studio (or https://your-hostinger-domain/webhook/ig-studio)\n- **Login Users (`studio_users`):** Configured in **BOTH `API Config` and `Run Auth Config`** as `user:password` comma-separated (default: `admin:CHANGE_THIS_PASSWORD`). Change this before hosting publicly on Hostinger!\n- **Auto-Publish:** Instant on Web Dashboard **Approve** + 1-minute Google Sheets watcher.",
+        "height": 220,
+        "width": 980,
+        "color": 5
+      },
+      "id": "studio-note-1",
+      "name": "Studio Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { html: \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"UTF-8\\\" />\\n<meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0\\\" />\\n<title>Instagram Multi-Account Studio</title>\\n<style>\\n  :root {\\n    --bg: #0b0d17; --card: #141829; --card-2: #1a2035; --border: #27304d;\\n    --text: #f1f5f9; --muted: #94a3b8; --gold: #f5b942; --accent: #8b5cf6;\\n    --green: #10b981; --amber: #f59e0b; --blue: #3b82f6; --red: #ef4444;\\n  }\\n  * { box-sizing: border-box; }\\n  body {\\n    margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;\\n    background: radial-gradient(circle at top right, #1d1538 0%, var(--bg) 55%);\\n    color: var(--text); min-height: 100vh;\\n  }\\n  .container { max-width: 1360px; margin: 0 auto; padding: 20px 18px 60px; }\\n  header {\\n    display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;\\n    margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border);\\n  }\\n  .brand h1 { margin: 0; font-size: 1.45rem; color: var(--gold); }\\n  .brand p { margin: 3px 0 0; color: var(--muted); font-size: 0.85rem; }\\n  .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }\\n  .live-pill {\\n    font-size: 0.78rem; padding: 6px 11px; border-radius: 999px;\\n    background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.4); color: #6ee7b7;\\n    display: inline-flex; align-items: center; gap: 6px;\\n  }\\n  .btn {\\n    border: 1px solid var(--border); background: var(--card-2); color: var(--text);\\n    padding: 8px 13px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 0.84rem;\\n    display: inline-flex; align-items: center; gap: 5px;\\n  }\\n  .btn:hover { opacity: 0.92; }\\n  .btn:disabled { opacity: 0.5; cursor: not-allowed; }\\n  .btn-primary { background: linear-gradient(135deg, #7c3aed, #5b21b6); border-color: #7c3aed; }\\n  .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #f59e0b; color: #111827; }\\n  .btn-green { background: #059669; border-color: #10b981; }\\n  .btn-red { background: #991b1b; border-color: #ef4444; }\\n  .btn-sm { padding: 5px 9px; font-size: 0.76rem; border-radius: 7px; }\\n\\n  .top-grid { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 16px; margin-bottom: 20px; }\\n  @media (max-width: 960px) { .top-grid { grid-template-columns: 1fr; } }\\n  .panel {\\n    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px;\\n    box-shadow: 0 10px 28px rgba(0,0,0,0.28);\\n  }\\n  .panel h2 { margin: 0 0 10px; font-size: 1rem; color: #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }\\n  label { display: block; font-size: 0.78rem; color: var(--muted); margin: 8px 0 4px; font-weight: 600; }\\n  input[type=\\\"text\\\"], input[type=\\\"password\\\"], input[type=\\\"datetime-local\\\"], textarea, select {\\n    width: 100%; background: #0e1222; border: 1px solid var(--border); color: var(--text);\\n    border-radius: 8px; padding: 8px 10px; font-family: inherit; font-size: 0.86rem; outline: none;\\n  }\\n  input:focus, textarea:focus, select:focus { border-color: var(--accent); }\\n  textarea { resize: vertical; min-height: 70px; line-height: 1.4; }\\n  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\\n  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }\\n  @media (max-width: 640px) { .row-2, .row-3 { grid-template-columns: 1fr; } }\\n  .upload-box {\\n    display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap;\\n    background: #0e1222; border: 1px dashed var(--border); border-radius: 10px; padding: 8px;\\n  }\\n  .upload-preview { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); display: none; }\\n  .hint { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }\\n\\n  .acc-list { display: flex; flex-direction: column; gap: 7px; max-height: 165px; overflow-y: auto; margin-bottom: 9px; }\\n  .acc-item {\\n    display: flex; align-items: center; justify-content: space-between; gap: 8px;\\n    background: #0e1222; border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;\\n  }\\n  .acc-item strong { color: var(--gold); font-size: 0.86rem; }\\n  .acc-item small { color: var(--muted); display: block; font-size: 0.74rem; }\\n\\n  .filter-bar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }\\n  .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }\\n  .tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }\\n  .tab {\\n    background: var(--card); border: 1px solid var(--border); color: var(--muted);\\n    padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 0.8rem; font-weight: 600;\\n  }\\n  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }\\n  .tab.acc-tab.active { background: var(--gold); border-color: var(--gold); color: #111827; }\\n\\n  /* Table View */\\n  .table-wrap {\\n    background: var(--card); border: 1px solid var(--border); border-radius: 14px;\\n    overflow-x: auto; box-shadow: 0 10px 28px rgba(0,0,0,0.28);\\n  }\\n  table { width: 100%; border-collapse: collapse; min-width: 980px; }\\n  th {\\n    text-align: left; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px;\\n    color: var(--muted); background: #0e1222; padding: 11px 12px; border-bottom: 1px solid var(--border);\\n  }\\n  td {\\n    padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; font-size: 0.84rem;\\n  }\\n  tr:last-child td { border-bottom: none; }\\n  tr:hover td { background: rgba(255,255,255,0.02); }\\n  .thumb {\\n    width: 56px; height: 56px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border);\\n    cursor: pointer; display: block; background: #0d101d;\\n  }\\n  .thumb-empty {\\n    width: 56px; height: 56px; border-radius: 9px; border: 1px dashed var(--border);\\n    display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.72rem; text-align: center;\\n  }\\n  .date-line { font-size: 0.76rem; color: var(--muted); line-height: 1.5; white-space: nowrap; }\\n  .date-line strong { color: #cbd5e1; font-weight: 600; }\\n  .cap-preview {\\n    color: #cbd5e1; font-size: 0.8rem; display: -webkit-box; -webkit-line-clamp: 2;\\n    -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; max-width: 340px;\\n  }\\n  .note-mini { font-size: 0.74rem; color: #fca5a5; margin-top: 4px; max-width: 340px; }\\n  .note-ok { color: #94a3b8; }\\n\\n  .status-pill {\\n    display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 0.73rem;\\n    font-weight: 700; text-transform: uppercase; border: 1px solid var(--border); background: #0e1222;\\n    white-space: nowrap;\\n  }\\n  .status-pill.Needs\\\\ Approval { color: #fbbf24; border-color: #f59e0b; }\\n  .status-pill.Approved { color: #60a5fa; border-color: #3b82f6; }\\n  .status-pill.Posted { color: #34d399; border-color: #10b981; }\\n  .status-pill.New { color: #c4b5fd; border-color: #8b5cf6; }\\n  .status-pill.Error { color: #f87171; border-color: #ef4444; }\\n  .status-pill.Rejected { color: #94a3b8; border-color: #475569; }\\n  .acc-badge {\\n    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem;\\n    font-weight: 700; background: rgba(139,92,246,0.22); color: #ddd6fe; border: 1px solid rgba(139,92,246,0.45);\\n  }\\n\\n  /* Cards View */\\n  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }\\n  @media (max-width: 450px) { .cards { grid-template-columns: 1fr; } }\\n  .post-card {\\n    background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;\\n    display: flex; flex-direction: column;\\n  }\\n  .card-media {\\n    position: relative; width: 100%; aspect-ratio: 1 / 1; background: #0d101d;\\n    display: flex; align-items: center; justify-content: center; overflow: hidden;\\n    border-bottom: 1px solid var(--border);\\n  }\\n  .card-media img { width: 100%; height: 100%; object-fit: cover; }\\n  .no-img { text-align: center; padding: 20px; color: var(--muted); font-size: 0.85rem; }\\n  .badge { position: absolute; top: 10px; left: 10px; }\\n  .acc-pill { position: absolute; top: 10px; right: 10px; }\\n  .card-body { padding: 14px; display: flex; flex-direction: column; gap: 7px; flex: 1; }\\n  .card-meta { font-size: 0.76rem; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }\\n  .card-notes {\\n    font-size: 0.76rem; padding: 7px 9px; border-radius: 7px; background: #0e1222;\\n    border: 1px solid var(--border); color: #cbd5e1; word-break: break-word;\\n  }\\n  .card-actions {\\n    display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; margin-top: auto;\\n    border-top: 1px solid var(--border);\\n  }\\n\\n  /* Modal */\\n  .modal-bg {\\n    position: fixed; inset: 0; background: rgba(2,6,23,0.8); z-index: 9990;\\n    display: none; align-items: center; justify-content: center; padding: 16px;\\n  }\\n  .modal {\\n    background: var(--card); border: 1px solid var(--border); border-radius: 14px;\\n    max-width: 680px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 20px;\\n  }\\n  .toast {\\n    position: fixed; bottom: 20px; right: 20px; background: #1e293b; color: #fff;\\n    border: 1px solid var(--accent); padding: 11px 16px; border-radius: 10px;\\n    font-size: 0.86rem; z-index: 9999; display: none; box-shadow: 0 10px 30px rgba(0,0,0,0.45);\\n  }\\n</style>\\n</head>\\n<body>\\n\\n<div id=\\\"loginOverlay\\\" style=\\\"position:fixed;inset:0;background:radial-gradient(circle at top right,#1d1538 0%,#0b0d17 65%);display:none;align-items:center;justify-content:center;z-index:10000;padding:16px;\\\">\\n  <div class=\\\"panel\\\" style=\\\"max-width:400px;width:100%;padding:24px;\\\">\\n    <h2 style=\\\"color:var(--gold);margin-bottom:6px;\\\">✦ Instagram Studio Login</h2>\\n    <p class=\\\"hint\\\" style=\\\"margin-bottom:14px;\\\">Sign in to manage accounts, AI drafts, and Instagram publishing.</p>\\n    <label>Username</label>\\n    <input type=\\\"text\\\" id=\\\"loginUser\\\" placeholder=\\\"admin\\\" value=\\\"admin\\\" />\\n    <label>Password</label>\\n    <input type=\\\"password\\\" id=\\\"loginPass\\\" placeholder=\\\"Enter password\\\" onkeydown=\\\"if(event.key==='Enter') doLogin()\\\" />\\n    <div id=\\\"loginErr\\\" class=\\\"hint\\\" style=\\\"color:#f87171;margin-top:8px;display:none;\\\"></div>\\n    <button class=\\\"btn btn-primary\\\" style=\\\"width:100%;justify-content:center;margin-top:14px;\\\" onclick=\\\"doLogin()\\\">🔓 Sign In</button>\\n  </div>\\n</div>\\n<div class=\\\"container\\\" id=\\\"appRoot\\\" style=\\\"display:none;\\\">\\n  <header>\\n    <div class=\\\"brand\\\">\\n      <h1>✦ Instagram Multi-Account Studio</h1>\\n      <p>Newest posts on top • Table &amp; Card views • Real-time auto-sync</p>\\n    </div>\\n    <div class=\\\"header-actions\\\">\\n      <span class=\\\"live-pill\\\" id=\\\"livePill\\\">● Live Sync</span>\\n      <button class=\\\"btn\\\" onclick=\\\"loadStudio(true)\\\">↻ Refresh</button>\\n      <button class=\\\"btn btn-gold\\\" id=\\\"runQueueBtn\\\" onclick=\\\"runQueueNow()\\\">⚡ Run AI &amp; Publish Now</button>\\n      <button class=\\\"btn\\\" onclick=\\\"doLogout()\\\" title=\\\"Sign out\\\">🔒 Logout</button>\\n    </div>\\n  </header>\\n\\n  <div class=\\\"top-grid\\\">\\n    <section class=\\\"panel\\\">\\n      <h2>➕ Create Post (AI or Custom)</h2>\\n      <div class=\\\"row-3\\\">\\n        <div>\\n          <label>Target Instagram Account</label>\\n          <select id=\\\"newAccount\\\"></select>\\n        </div>\\n        <div>\\n          <label>Post Format</label>\\n          <select id=\\\"newMediaType\\\" onchange=\\\"toggleNewMediaUI()\\\">\\n            <option value=\\\"IMAGE\\\">🖼️ Photo Post (IMAGE)</option>\\n            <option value=\\\"REELS\\\">🎬 Video Reel (REELS)</option>\\n          </select>\\n        </div>\\n        <div>\\n          <label>Schedule Date &amp; Time (blank = ASAP)</label>\\n          <input type=\\\"datetime-local\\\" id=\\\"newScheduledAt\\\" />\\n        </div>\\n      </div>\\n      <div class=\\\"row-2\\\">\\n        <div>\\n          <label>Topic (blank = AI chooses)</label>\\n          <input type=\\\"text\\\" id=\\\"newTopic\\\" placeholder=\\\"e.g. Vastu entrance tips\\\" />\\n        </div>\\n        <div>\\n          <label>Queue Status</label>\\n          <select id=\\\"newStatus\\\">\\n            <option value=\\\"New\\\">New (AI fills blanks)</option>\\n            <option value=\\\"Needs Approval\\\">Needs Approval (draft)</option>\\n            <option value=\\\"Approved\\\">Approved (publish / schedule)</option>\\n          </select>\\n        </div>\\n      </div>\\n\\n      <label>Custom Message Holder (optional — skips AI caption if filled)</label>\\n      <textarea id=\\\"newCustomMsg\\\" placeholder=\\\"Write your own caption here, or leave blank to let Gemini generate it for the selected account...\\\"></textarea>\\n\\n      <div id=\\\"newImageSection\\\">\\n        <label>Custom Image (upload from PC or paste https:// URL — skips AI image if provided)</label>\\n        <div class=\\\"upload-box\\\">\\n          <img id=\\\"newImgPreview\\\" class=\\\"upload-preview\\\" alt=\\\"Preview\\\" />\\n          <input type=\\\"file\\\" id=\\\"newImgFile\\\" accept=\\\"image/*\\\" onchange=\\\"handleNewFileUpload(this)\\\" style=\\\"max-width:220px;font-size:0.78rem;\\\" />\\n          <input type=\\\"text\\\" id=\\\"newImgUrl\\\" placeholder=\\\"https://... (auto-filled on upload)\\\" oninput=\\\"syncPreview(this.value, 'newImgPreview')\\\" style=\\\"flex:1;min-width:170px;\\\" />\\n        </div>\\n      </div>\\n\\n      <div id=\\\"newVideoSection\\\" style=\\\"display:none;\\\">\\n        <label>Reel Video MP4 URL (paste public https://...mp4 URL, or upload via Cloudinary)</label>\\n        <div class=\\\"upload-box\\\">\\n          <input type=\\\"file\\\" id=\\\"newVidFile\\\" accept=\\\"video/mp4,video/*\\\" onchange=\\\"handleNewVideoUpload(this)\\\" style=\\\"max-width:220px;font-size:0.78rem;\\\" />\\n          <input type=\\\"text\\\" id=\\\"newVidUrl\\\" placeholder=\\\"https://.../reel.mp4\\\" style=\\\"flex:1;min-width:170px;\\\" />\\n        </div>\\n        <div class=\\\"hint\\\" id=\\\"cloudHint\\\">Direct upload uses optional Cloudinary preset; or paste any public HTTPS .mp4 link.</div>\\n      </div>\\n\\n      <div style=\\\"margin-top:12px;\\\">\\n        <button class=\\\"btn btn-primary\\\" id=\\\"createPostBtn\\\" onclick=\\\"createPost()\\\">Add Post to Queue</button>\\n      </div>\\n    </section>\\n\\n    <section class=\\\"panel\\\">\\n      <h2>\\n        <span>📱 Instagram Accounts (<span id=\\\"accCount\\\">0</span>)</span>\\n        <button class=\\\"btn btn-sm btn-primary\\\" onclick=\\\"resetAccForm()\\\">+ New Account</button>\\n      </h2>\\n      <div class=\\\"acc-list\\\" id=\\\"accountsList\\\"></div>\\n\\n      <div id=\\\"accFormBox\\\" style=\\\"display:none; border-top:1px solid var(--border); padding-top:10px; margin-top:6px;\\\">\\n        <input type=\\\"hidden\\\" id=\\\"accRowNum\\\" value=\\\"\\\" />\\n        <input type=\\\"hidden\\\" id=\\\"accSourceRow\\\" value=\\\"\\\" />\\n        <div id=\\\"accModeLabel\\\" class=\\\"hint\\\" style=\\\"margin-bottom:5px;color:var(--gold);font-weight:600;\\\">Creating New Account</div>\\n        <div class=\\\"row-3\\\">\\n          <div>\\n            <label>Account Name</label>\\n            <input type=\\\"text\\\" id=\\\"accName\\\" placeholder=\\\"e.g. Tattva_Sangam_2\\\" />\\n          </div>\\n          <div>\\n            <label>IG Business ID (178414...)</label>\\n            <input type=\\\"text\\\" id=\\\"accIgId\\\" placeholder=\\\"178414...\\\" />\\n          </div>\\n          <div>\\n            <label>Active</label>\\n            <select id=\\\"accActive\\\"><option value=\\\"Yes\\\">Yes</option><option value=\\\"No\\\">No</option></select>\\n          </div>\\n        </div>\\n        <div class=\\\"row-2\\\">\\n          <div>\\n            <label id=\\\"accTokenLabel\\\">IG Access Token</label>\\n            <input type=\\\"password\\\" id=\\\"accToken\\\" placeholder=\\\"EAA... (paste token or leave blank)\\\" />\\n          </div>\\n          <div>\\n            <label>Brand Niche</label>\\n            <input type=\\\"text\\\" id=\\\"accNiche\\\" placeholder=\\\"Astrology, Vastu Shastra...\\\" />\\n          </div>\\n        </div>\\n        <label>Brand Tone</label>\\n        <input type=\\\"text\\\" id=\\\"accTone\\\" placeholder=\\\"Mystical, educational, 6-10 hashtags...\\\" />\\n        <label>Static Contact &amp; DM Footer</label>\\n        <textarea id=\\\"accFooter\\\" style=\\\"min-height:48px;\\\"></textarea>\\n        <div style=\\\"margin-top:9px; display:flex; gap:8px;\\\">\\n          <button class=\\\"btn btn-green btn-sm\\\" id=\\\"saveAccBtn\\\" onclick=\\\"saveAccount()\\\">💾 Save Account</button>\\n          <button class=\\\"btn btn-sm\\\" type=\\\"button\\\" onclick=\\\"closeAccForm()\\\">✕ Cancel</button>\\n        </div>\\n      </div>\\n    </section>\\n  </div>\\n\\n  <div class=\\\"filter-bar\\\">\\n    <div class=\\\"filter-row\\\">\\n      <div class=\\\"tabs\\\" id=\\\"accountTabs\\\"></div>\\n      <div style=\\\"display:flex;gap:8px;align-items:center;\\\">\\n        <span class=\\\"hint\\\" id=\\\"queueSummary\\\" style=\\\"margin:0;\\\">Loading...</span>\\n        <button class=\\\"btn btn-sm\\\" id=\\\"viewTableBtn\\\" onclick=\\\"setView('table')\\\">📋 Table</button>\\n        <button class=\\\"btn btn-sm\\\" id=\\\"viewCardsBtn\\\" onclick=\\\"setView('cards')\\\">🖼️ Cards</button>\\n      </div>\\n    </div>\\n    <div class=\\\"tabs\\\" id=\\\"filterTabs\\\"></div>\\n  </div>\\n\\n  <div id=\\\"bulkBar\\\" style=\\\"display:none;margin-bottom:12px;padding:10px 14px;background:var(--card-2);border:1px solid var(--accent);border-radius:11px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;\\\">\\n    <span style=\\\"font-size:0.86rem;font-weight:700;color:var(--gold);\\\"><span id=\\\"selCount\\\">0</span> post(s) selected</span>\\n    <div style=\\\"display:flex;flex-wrap:wrap;gap:8px;\\\">\\n      <button class=\\\"btn btn-sm btn-green\\\" onclick=\\\"bulkAction('Approved')\\\">✅ Approve &amp; Post Selected One-by-One</button>\\n      <button class=\\\"btn btn-sm btn-primary\\\" onclick=\\\"bulkAction('New')\\\">🔄 Re-run AI on Selected</button>\\n      <button class=\\\"btn btn-sm btn-red\\\" onclick=\\\"bulkAction('Rejected')\\\">❌ Reject Selected</button>\\n      <button class=\\\"btn btn-sm btn-red\\\" onclick=\\\"bulkDelete()\\\">🗑️ Delete Selected</button>\\n      <button class=\\\"btn btn-sm\\\" onclick=\\\"clearSelection()\\\">Clear</button>\\n    </div>\\n  </div>\\n  <div id=\\\"postsContainer\\\"></div>\\n</div>\\n\\n<!-- Edit / Preview Modal -->\\n<div class=\\\"modal-bg\\\" id=\\\"editModal\\\" onclick=\\\"if(event.target===this) closeModal()\\\">\\n  <div class=\\\"modal\\\">\\n    <div style=\\\"display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;\\\">\\n      <strong id=\\\"modalTitle\\\" style=\\\"color:var(--gold);font-size:1.05rem;\\\">Edit Post</strong>\\n      <button class=\\\"btn btn-sm\\\" onclick=\\\"closeModal()\\\">✕ Close</button>\\n    </div>\\n    <div style=\\\"text-align:center;margin-bottom:10px;\\\">\\n      <img id=\\\"modalImgPreview\\\" style=\\\"max-height:240px;border-radius:10px;border:1px solid var(--border);display:none;margin:0 auto;\\\" />\\n    </div>\\n    <input type=\\\"hidden\\\" id=\\\"mRowNum\\\" />\\n    <div class=\\\"row-3\\\">\\n      <div><label>Account</label><select id=\\\"mAccount\\\"></select></div>\\n      <div><label>Format</label><select id=\\\"mMediaType\\\" onchange=\\\"toggleModalMediaUI()\\\"><option value=\\\"IMAGE\\\">IMAGE</option><option value=\\\"REELS\\\">REELS</option></select></div>\\n      <div><label>Schedule Date &amp; Time</label><input type=\\\"datetime-local\\\" id=\\\"mScheduledAt\\\" /></div>\\n    </div>\\n    <label>Topic</label>\\n    <input type=\\\"text\\\" id=\\\"mTopic\\\" />\\n    <label>Custom Message (optional)</label>\\n    <textarea id=\\\"mCustomMsg\\\" style=\\\"min-height:58px;\\\"></textarea>\\n    <label>Final Caption (with footer)</label>\\n    <textarea id=\\\"mCaption\\\" style=\\\"min-height:130px;\\\"></textarea>\\n    <label>Image URL / Upload Custom</label>\\n    <div style=\\\"display:flex;gap:8px;align-items:center;\\\">\\n      <input type=\\\"text\\\" id=\\\"mImgUrl\\\" oninput=\\\"syncPreview(this.value, 'modalImgPreview')\\\" style=\\\"flex:1;\\\" />\\n      <label class=\\\"btn btn-sm\\\" style=\\\"margin:0;cursor:pointer;\\\">\\n        📷 Upload\\n        <input type=\\\"file\\\" accept=\\\"image/*\\\" onchange=\\\"uploadModalImage(this)\\\" style=\\\"display:none;\\\" />\\n      </label>\\n    </div>\\n    <div id=\\\"mVideoWrap\\\" style=\\\"display:none;margin-top:6px;\\\">\\n      <label>Reel Video MP4 URL</label>\\n      <div style=\\\"display:flex;gap:8px;align-items:center;\\\">\\n        <input type=\\\"text\\\" id=\\\"mVidUrl\\\" placeholder=\\\"https://.../reel.mp4\\\" style=\\\"flex:1;\\\" />\\n        <label class=\\\"btn btn-sm\\\" style=\\\"margin:0;cursor:pointer;\\\">\\n          🎬 Upload MP4\\n          <input type=\\\"file\\\" accept=\\\"video/mp4,video/*\\\" onchange=\\\"uploadModalVideo(this)\\\" style=\\\"display:none;\\\" />\\n        </label>\\n      </div>\\n    </div>\\n    <div id=\\\"mNotes\\\" class=\\\"card-notes\\\" style=\\\"margin-top:8px;display:none;\\\"></div>\\n    <div style=\\\"margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;\\\">\\n      <button class=\\\"btn btn-green\\\" onclick=\\\"saveModal('Approved')\\\">✅ Approve &amp; Publish</button>\\n      <button class=\\\"btn\\\" onclick=\\\"saveModal()\\\">💾 Save Changes</button>\\n      <button class=\\\"btn btn-primary\\\" onclick=\\\"saveModal('New')\\\">🔄 Re-run AI</button>\\n      <button class=\\\"btn btn-red\\\" onclick=\\\"saveModal('Rejected')\\\">❌ Reject</button>\\n      <button class=\\\"btn btn-red\\\" onclick=\\\"deleteModalRow()\\\">🗑️ Delete Row</button>\\n    </div>\\n  </div>\\n</div>\\n\\n<div class=\\\"toast\\\" id=\\\"toast\\\"></div>\\n\\n<script>\\nconst API_URL = '/webhook/ig-studio-api';\\nconst RUN_URL = '/webhook/ig-studio-run';\\nlet allPosts = [];\\nlet allAccounts = [];\\nlet activeAccount = 'ALL';\\nlet activeFilter = 'All';\\nlet viewMode = 'table';\\nlet accFormMode = 'create';\\nlet lastRenderHash = '';\\nlet studioSettings = {};\\n\\nfunction showToast(msg) {\\n  const t = document.getElementById('toast');\\n  t.textContent = msg; t.style.display = 'block';\\n  clearTimeout(window.__toastTimer);\\n  window.__toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3800);\\n}\\n\\nfunction esc(s) {\\n  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\\"/g,'&quot;');\\n}\\n\\n\\nfunction toLocalInput(iso) {\\n  if (!iso) return '';\\n  const d = new Date(iso);\\n  if (isNaN(d.getTime())) return '';\\n  const pad = n => String(n).padStart(2, '0');\\n  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());\\n}\\nfunction fromLocalInput(val) {\\n  if (!val) return '';\\n  const d = new Date(val);\\n  return isNaN(d.getTime()) ? '' : d.toISOString();\\n}\\nfunction isScheduledFuture(p) {\\n  if (p.Status !== 'Approved' || !p.Scheduled_At) return false;\\n  const ms = Date.parse(p.Scheduled_At);\\n  return !isNaN(ms) && ms > Date.now();\\n}\\nfunction toggleNewMediaUI() {\\n  const mt = document.getElementById('newMediaType').value;\\n  document.getElementById('newImageSection').style.display = mt === 'REELS' ? 'none' : 'block';\\n  document.getElementById('newVideoSection').style.display = mt === 'REELS' ? 'block' : 'none';\\n}\\nfunction toggleModalMediaUI() {\\n  const mt = document.getElementById('mMediaType').value;\\n  document.getElementById('mVideoWrap').style.display = mt === 'REELS' ? 'block' : 'none';\\n}\\nasync function uploadVideoToCloudinary(file) {\\n  const cn = studioSettings.cloudinary_cloud_name;\\n  const cp = studioSettings.cloudinary_upload_preset;\\n  if (!cn || !cp) {\\n    throw new Error('Set cloudinary_cloud_name & cloudinary_upload_preset in n8n Workflow Config, or paste a public MP4 URL.');\\n  }\\n  const fd = new FormData();\\n  fd.append('file', file);\\n  fd.append('upload_preset', cp);\\n  const res = await fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(cn) + '/video/upload', { method: 'POST', body: fd });\\n  const j = await res.json();\\n  if (!j.secure_url) throw new Error(j.error?.message || 'Cloudinary upload failed');\\n  return j.secure_url;\\n}\\nasync function handleNewVideoUpload(input) {\\n  const f = input.files?.[0];\\n  if (!f) return;\\n  showToast('Uploading MP4 video...');\\n  try {\\n    const url = await uploadVideoToCloudinary(f);\\n    document.getElementById('newVidUrl').value = url;\\n    showToast('Video uploaded!');\\n  } catch (e) { alert(e.message); }\\n}\\nasync function uploadModalVideo(input) {\\n  const f = input.files?.[0];\\n  if (!f) return;\\n  showToast('Uploading MP4 video...');\\n  try {\\n    const url = await uploadVideoToCloudinary(f);\\n    document.getElementById('mVidUrl').value = url;\\n    showToast('Video uploaded!');\\n  } catch (e) { alert(e.message); }\\n}\\n\\nfunction fmtDate(iso) {\\n  if (!iso) return '—';\\n  const d = new Date(iso);\\n  if (isNaN(d.getTime())) return String(iso);\\n  return d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });\\n}\\n\\nfunction syncPreview(url, imgId) {\\n  const el = document.getElementById(imgId);\\n  if (url && url.startsWith('http')) { el.src = url; el.style.display = 'block'; }\\n  else { el.style.display = 'none'; }\\n}\\n\\nfunction getStudioToken() { return localStorage.getItem('ig_studio_token') || ''; }\\n\\nfunction showLogin(msg) {\\n  document.getElementById('appRoot').style.display = 'none';\\n  document.getElementById('loginOverlay').style.display = 'flex';\\n  const errEl = document.getElementById('loginErr');\\n  if (msg) { errEl.textContent = msg; errEl.style.display = 'block'; } else { errEl.style.display = 'none'; }\\n}\\n\\nfunction showApp() {\\n  document.getElementById('loginOverlay').style.display = 'none';\\n  document.getElementById('appRoot').style.display = 'block';\\n}\\n\\nasync function doLogin() {\\n  const username = document.getElementById('loginUser').value.trim();\\n  const password = document.getElementById('loginPass').value;\\n  if (!username || !password) { showLogin('Enter username and password.'); return; }\\n  const res = await fetch(API_URL, {\\n    method: 'POST',\\n    headers: { 'Content-Type': 'application/json' },\\n    body: JSON.stringify({ action: 'login', username, password })\\n  });\\n  const data = await res.json();\\n  if (data.ok && data.token) {\\n    localStorage.setItem('ig_studio_token', data.token);\\n    document.getElementById('loginPass').value = '';\\n    showApp();\\n    await loadStudio(true);\\n  } else {\\n    showLogin(data.error || 'Invalid credentials');\\n  }\\n}\\n\\nfunction doLogout() {\\n  localStorage.removeItem('ig_studio_token');\\n  showLogin('');\\n}\\n\\nasync function apiCall(payload) {\\n  const res = await fetch(API_URL, {\\n    method: 'POST',\\n    headers: { 'Content-Type': 'application/json', 'x-studio-token': getStudioToken() },\\n    body: JSON.stringify(payload)\\n  });\\n  if (res.status === 401) {\\n    localStorage.removeItem('ig_studio_token');\\n    showLogin('Session expired or invalid. Please sign in.');\\n    return { ok: false, unauthorized: true };\\n  }\\n  return res.json();\\n}\\n\\nfunction triggerRunQueue() {\\n  return fetch(RUN_URL, {\\n    method: 'POST',\\n    headers: { 'Content-Type': 'application/json', 'x-studio-token': getStudioToken() },\\n    body: JSON.stringify({ _auth: getStudioToken() })\\n  });\\n}\\n\\nfunction fileToBase64(file) {\\n  return new Promise((resolve, reject) => {\\n    const r = new FileReader();\\n    r.onload = () => { const s = String(r.result || ''); resolve(s.includes(',') ? s.split(',')[1] : s); };\\n    r.onerror = reject; r.readAsDataURL(file);\\n  });\\n}\\n\\nasync function handleNewFileUpload(input) {\\n  const file = input.files?.[0];\\n  if (!file) return;\\n  showToast('Uploading custom image...');\\n  try {\\n    const data = await apiCall({ action: 'upload_image', imageBase64: await fileToBase64(file), filename: file.name });\\n    if (data.ok && data.url) {\\n      document.getElementById('newImgUrl').value = data.url;\\n      syncPreview(data.url, 'newImgPreview');\\n      showToast('Custom image uploaded!');\\n    } else { showToast('Upload failed: ' + (data.error || 'Check imgbb_api_key')); }\\n  } catch (e) { showToast('Upload error: ' + e.message); }\\n}\\n\\nasync function uploadCardImage(rowNum, input) {\\n  const file = input.files?.[0];\\n  if (!file) return;\\n  showToast('Uploading image for Row ' + rowNum + '...');\\n  try {\\n    const data = await apiCall({ action: 'upload_image', imageBase64: await fileToBase64(file), filename: file.name });\\n    if (data.ok && data.url) {\\n      document.getElementById('img_' + rowNum).value = data.url;\\n      await saveCard(rowNum);\\n    } else { showToast('Upload failed: ' + (data.error || 'Error')); }\\n  } catch (e) { showToast('Upload error: ' + e.message); }\\n}\\n\\nasync function uploadModalImage(input) {\\n  const file = input.files?.[0];\\n  if (!file) return;\\n  showToast('Uploading image...');\\n  try {\\n    const data = await apiCall({ action: 'upload_image', imageBase64: await fileToBase64(file), filename: file.name });\\n    if (data.ok && data.url) {\\n      document.getElementById('mImgUrl').value = data.url;\\n      syncPreview(data.url, 'modalImgPreview');\\n      showToast('Image uploaded! Click Save or Approve.');\\n    } else { showToast('Upload failed: ' + (data.error || 'Error')); }\\n  } catch (e) { showToast('Upload error: ' + e.message); }\\n}\\n\\nfunction isUserEditingPosts() {\\n  if (document.getElementById('editModal').style.display === 'flex') return true;\\n  const active = document.activeElement;\\n  const cont = document.getElementById('postsContainer');\\n  return Boolean(active && cont && cont.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName));\\n}\\n\\nasync function loadStudio(forceRender = false) {\\n  try {\\n    const data = await apiCall({ action: 'load' });\\n    if (!data.ok) return;\\n    const sortedPosts = (data.posts || []).slice().sort((a, b) => Number(b.row_number) - Number(a.row_number));\\n    const newHash = JSON.stringify({ p: sortedPosts, a: data.accounts || [] });\\n    document.getElementById('livePill').textContent = '● Live Sync • ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });\\n\\n    if (!forceRender && newHash === lastRenderHash) return;\\n    allPosts = sortedPosts;\\n    allAccounts = data.accounts || [];\\n    studioSettings = data.settings || {};\\n    lastRenderHash = newHash;\\n\\n    renderAccounts();\\n    renderAccountTabs();\\n    renderTabs();\\n    if (forceRender || !isUserEditingPosts()) {\\n      renderPosts();\\n    }\\n  } catch (e) {\\n    document.getElementById('livePill').textContent = '● Sync paused (retrying)';\\n  }\\n}\\n\\nfunction renderAccounts() {\\n  document.getElementById('accCount').textContent = allAccounts.length;\\n  const activeAccs = allAccounts.filter(a => a.Active !== 'No');\\n  const prevNewAcc = document.getElementById('newAccount').value;\\n  document.getElementById('newAccount').innerHTML = activeAccs.length\\n    ? activeAccs.map(a => `<option value=\\\"${esc(a.Account_Name)}\\\">${esc(a.Account_Name)}</option>`).join('')\\n    : '<option value=\\\"Tattva_Sangam\\\">Tattva_Sangam</option>';\\n  if (prevNewAcc && activeAccs.some(a => a.Account_Name === prevNewAcc)) {\\n    document.getElementById('newAccount').value = prevNewAcc;\\n  }\\n\\n  document.getElementById('accountsList').innerHTML = allAccounts.map(a => `\\n    <div class=\\\"acc-item\\\">\\n      <div>\\n        <strong>${esc(a.Account_Name)}</strong> (${esc(a.Active || 'Yes')})\\n        <small>IG ID: ${esc(a.IG_Business_Account_ID || 'Default')} • Token: ${a.has_token ? 'Saved' : 'Uses default'}</small>\\n      </div>\\n      <div style=\\\"display:flex;gap:6px;\\\">\\n        <button class=\\\"btn btn-sm\\\" onclick=\\\"editAccount(${a.row_number})\\\">Edit</button>\\n        <button class=\\\"btn btn-sm btn-primary\\\" onclick=\\\"duplicateAccount(${a.row_number})\\\">Duplicate</button>\\n        <button class=\\\"btn btn-sm btn-green\\\" onclick=\\\"testAccount(${a.row_number})\\\" title=\\\"Verify IG ID &amp; Token\\\">🔌 Test</button>\\n      </div>\\n    </div>\\n  `).join('') || '<div class=\\\"hint\\\">No accounts configured yet.</div>';\\n\\n\\n}\\n\\nfunction closeAccForm() {\\n  document.getElementById('accFormBox').style.display = 'none';\\n}\\n\\nfunction resetAccForm() {\\n  document.getElementById('accFormBox').style.display = 'block';\\n  accFormMode = 'create';\\n  document.getElementById('accRowNum').value = '';\\n  document.getElementById('accSourceRow').value = '';\\n  document.getElementById('accModeLabel').textContent = '➕ Creating New Account (will add a new row)';\\n  document.getElementById('saveAccBtn').textContent = '➕ Create New Account';\\n  ['accName','accIgId','accToken','accNiche','accTone','accFooter'].forEach(id => document.getElementById(id).value = '');\\n  document.getElementById('accToken').placeholder = 'Paste EAA... token';\\n  document.getElementById('accTokenLabel').innerHTML = 'IG Access Token';\\n  document.getElementById('accActive').value = 'Yes';\\n}\\n\\nfunction editAccount(rowNum) {\\n  const a = allAccounts.find(x => x.row_number === rowNum);\\n  if (!a) return;\\n  document.getElementById('accFormBox').style.display = 'block';\\n  accFormMode = 'update';\\n  document.getElementById('accRowNum').value = a.row_number;\\n  document.getElementById('accSourceRow').value = '';\\n  document.getElementById('accModeLabel').textContent = '✏️ Editing: ' + a.Account_Name + ' (Row #' + a.row_number + ')';\\n  document.getElementById('saveAccBtn').textContent = '💾 Update Account';\\n  document.getElementById('accName').value = a.Account_Name || '';\\n  document.getElementById('accIgId').value = a.IG_Business_Account_ID || '';\\n  document.getElementById('accToken').value = '';\\n  document.getElementById('accToken').placeholder = a.has_token ? 'Leave blank to keep existing token (' + (a.token_preview || 'saved') + ')' : 'Paste EAA... token';\\n  document.getElementById('accTokenLabel').innerHTML = a.has_token ? 'IG Access Token <span style=\\\"color:var(--green);\\\">(🔒 Saved: ' + esc(a.token_preview || 'yes') + ' — leave blank to keep)</span>' : 'IG Access Token';\\n  document.getElementById('accNiche').value = a.Brand_Niche || '';\\n  document.getElementById('accTone').value = a.Brand_Tone || '';\\n  document.getElementById('accFooter').value = a.Static_Footer || '';\\n  document.getElementById('accActive').value = a.Active || 'Yes';\\n}\\n\\nfunction duplicateAccount(rowNum) {\\n  const a = allAccounts.find(x => x.row_number === rowNum);\\n  if (!a) return;\\n  document.getElementById('accFormBox').style.display = 'block';\\n  accFormMode = 'create';\\n  document.getElementById('accRowNum').value = '';\\n  document.getElementById('accSourceRow').value = a.row_number;\\n  document.getElementById('accModeLabel').textContent = '📋 Creating New Account (Duplicated from ' + a.Account_Name + ')';\\n  document.getElementById('saveAccBtn').textContent = '➕ Create New Account';\\n  document.getElementById('accName').value = (a.Account_Name || 'Account') + '_2';\\n  document.getElementById('accIgId').value = '';\\n  document.getElementById('accToken').value = '';\\n  document.getElementById('accToken').placeholder = a.has_token ? 'Leave blank to copy token from ' + a.Account_Name + ', or paste new' : 'Paste EAA... token';\\n  document.getElementById('accTokenLabel').innerHTML = a.has_token ? 'IG Access Token <span style=\\\"color:var(--green);\\\">(leave blank to copy from ' + esc(a.Account_Name) + ')</span>' : 'IG Access Token';\\n  document.getElementById('accNiche').value = a.Brand_Niche || '';\\n  document.getElementById('accTone').value = a.Brand_Tone || '';\\n  document.getElementById('accFooter').value = a.Static_Footer || '';\\n  document.getElementById('accActive').value = 'Yes';\\n  document.getElementById('accName').focus();\\n  showToast('Duplicated! Enter new Account Name, IG Business ID & Token, then click Create New Account.');\\n}\\n\\nasync function saveAccount() {\\n  const Account_Name = document.getElementById('accName').value.trim();\\n  const IG_Business_Account_ID = document.getElementById('accIgId').value.trim();\\n  const IG_Access_Token = document.getElementById('accToken').value.trim();\\n  const Brand_Niche = document.getElementById('accNiche').value.trim();\\n  const Brand_Tone = document.getElementById('accTone').value.trim();\\n  const Static_Footer = document.getElementById('accFooter').value.trim();\\n  const Active = document.getElementById('accActive').value;\\n  const row_number = document.getElementById('accRowNum').value;\\n  const source_row_number = document.getElementById('accSourceRow').value;\\n  if (!Account_Name || !IG_Business_Account_ID) {\\n    showToast('Account Name and IG Business ID (178414...) are required.');\\n    return;\\n  }\\n  const res = await apiCall({\\n    action: 'save_account', mode: accFormMode,\\n    row_number: accFormMode === 'update' && row_number ? Number(row_number) : null,\\n    source_row_number: source_row_number ? Number(source_row_number) : null,\\n    Account_Name, IG_Business_Account_ID, IG_Access_Token, Brand_Niche, Brand_Tone, Static_Footer, Active\\n  });\\n  if (res.ok) {\\n    showToast((accFormMode === 'create' ? 'Created new account \\\"' : 'Updated account \\\"') + Account_Name + '\\\"!');\\n    document.getElementById('accToken').value = '';\\n    await loadStudio(true);\\n    closeAccForm();\\n  } else { showToast('Failed to save account'); }\\n}\\n\\nasync function createPost() {\\n  const Account = document.getElementById('newAccount').value;\\n  const Media_Type = document.getElementById('newMediaType').value;\\n  const Scheduled_At = fromLocalInput(document.getElementById('newScheduledAt').value);\\n  const Topic = document.getElementById('newTopic').value.trim();\\n  const Custom_Message = document.getElementById('newCustomMsg').value.trim();\\n  const Image_URL = document.getElementById('newImgUrl').value.trim();\\n  const Video_URL = document.getElementById('newVidUrl').value.trim();\\n  const Status = document.getElementById('newStatus').value;\\n  const mediaOk = Media_Type === 'REELS' ? Video_URL.startsWith('https://') : Image_URL.startsWith('https://');\\n  if (Status === 'Approved' && (!mediaOk || !Custom_Message)) {\\n    showToast('For Approved status, provide Custom Message and a valid https:// ' + (Media_Type === 'REELS' ? 'Video MP4 URL.' : 'Image URL.'));\\n    return;\\n  }\\n  const btn = document.getElementById('createPostBtn');\\n  btn.disabled = true;\\n  try {\\n    const res = await apiCall({ action: 'create_post', Account, Topic, Custom_Message, Image_URL, Video_URL, Media_Type, Scheduled_At, Status });\\n    if (res.ok) {\\n      document.getElementById('newTopic').value = '';\\n      document.getElementById('newCustomMsg').value = '';\\n      document.getElementById('newImgUrl').value = '';\\n      document.getElementById('newImgFile').value = '';\\n      document.getElementById('newVidUrl').value = '';\\n      document.getElementById('newVidFile').value = '';\\n      document.getElementById('newScheduledAt').value = '';\\n      syncPreview('', 'newImgPreview');\\n      if (Status === 'Approved' || Status === 'New') {\\n        showToast(Status === 'Approved' ? 'Approved! Publishing now...' : 'Added! Running AI generation now...');\\n        triggerRunQueue().catch(() => {}); startBurstSync();\\n      } else { showToast('Draft saved to queue!'); }\\n      await loadStudio(true);\\n    } else { showToast('Failed to add post'); }\\n  } finally { btn.disabled = false; }\\n}\\n\\nasync function quickAction(rowNum, newStatus) {\\n  const p = allPosts.find(x => x.row_number === rowNum);\\n  if (!p) return;\\n  const defName = allAccounts[0]?.Account_Name || 'Tattva_Sangam';\\n  const Account = p.Account || defName;\\n  const _mOk = p.Media_Type === 'REELS' ? String(p.Video_URL || '').startsWith('https://') : String(p.Image_URL || '').startsWith('https://');\\n  if (newStatus === 'Approved' && (!_mOk || (!p.Caption && !p.Custom_Message))) {\\n    openEditModal(rowNum);\\n    showToast('Add a public https:// Image URL and Caption before approving!');\\n    return;\\n  }\\n  const res = await apiCall({\\n    action: 'update_post', row_number: rowNum, Account,\\n    Topic: p.Topic || '', Custom_Message: p.Custom_Message || '', Caption: p.Caption || '',\\n    Image_URL: p.Image_URL || '', Image_Prompt: p.Image_Prompt || '',\\n    Status: newStatus,\\n    Notes: newStatus === 'Approved' ? 'Approved via Studio UI' : (p.Notes || ''),\\n    Created_At: p.Created_At || '',\\n    Approved_At: newStatus === 'Approved' ? new Date().toISOString() : (p.Approved_At || ''),\\n    Posted_At: p.Posted_At || '',\\n    Scheduled_At: p.Scheduled_At || '',\\n    Media_Type: p.Media_Type || 'IMAGE',\\n    Video_URL: p.Video_URL || ''\\n  });\\n  if (res.ok) {\\n    if (newStatus === 'Approved' || newStatus === 'New') {\\n      showToast(newStatus === 'Approved' ? ('Row #' + rowNum + ' approved! Publishing to @' + Account + '...') : ('Row #' + rowNum + ' queued for AI...'));\\n      triggerRunQueue().catch(() => {}); startBurstSync();\\n    } else { showToast('Row #' + rowNum + ' marked ' + newStatus); }\\n    await loadStudio(true);\\n  }\\n}\\n\\nasync function saveCard(rowNum, overrideStatus) {\\n  const p = allPosts.find(x => x.row_number === rowNum);\\n  if (!p) return;\\n  const Account = document.getElementById('acc_' + rowNum).value;\\n  const Topic = document.getElementById('topic_' + rowNum).value.trim();\\n  const Custom_Message = document.getElementById('cmsg_' + rowNum).value.trim();\\n  const Caption = document.getElementById('cap_' + rowNum).value.trim();\\n  const Image_URL = document.getElementById('img_' + rowNum).value.trim();\\n  const Status = overrideStatus || p.Status;\\n  if (Status === 'Approved' && (!Image_URL.startsWith('https://') || (!Caption && !Custom_Message))) {\\n    showToast('Add a public https:// Image URL and Caption before approving!');\\n    return;\\n  }\\n  const res = await apiCall({\\n    action: 'update_post', row_number: rowNum, Account, Topic, Custom_Message, Caption, Image_URL,\\n    Image_Prompt: p.Image_Prompt || '', Status,\\n    Notes: overrideStatus === 'Approved' ? 'Approved via Studio UI' : (p.Notes || ''),\\n    Created_At: p.Created_At || '',\\n    Approved_At: Status === 'Approved' ? (p.Approved_At || new Date().toISOString()) : (p.Approved_At || ''),\\n    Posted_At: p.Posted_At || ''\\n  });\\n  if (res.ok) {\\n    if (overrideStatus === 'Approved' || overrideStatus === 'New') {\\n      showToast(overrideStatus === 'Approved' ? ('Row #' + rowNum + ' approved! Publishing...') : ('Row #' + rowNum + ' queued for AI...'));\\n      triggerRunQueue().catch(() => {}); startBurstSync();\\n    } else { showToast('Row #' + rowNum + ' saved!'); }\\n    await loadStudio(true);\\n  }\\n}\\n\\nfunction openEditModal(rowNum) {\\n  const p = allPosts.find(x => x.row_number === rowNum);\\n  if (!p) return;\\n  const defName = allAccounts[0]?.Account_Name || 'Tattva_Sangam';\\n  const curAcc = p.Account || defName;\\n  document.getElementById('mAccount').innerHTML = (allAccounts.length ? allAccounts : [{ Account_Name: defName }]).map(a =>\\n    `<option value=\\\"${esc(a.Account_Name)}\\\" ${a.Account_Name === curAcc ? 'selected' : ''}>${esc(a.Account_Name)}</option>`\\n  ).join('');\\n  document.getElementById('modalTitle').textContent = 'Edit Post #' + rowNum + ' (' + (p.Status || 'New') + ')';\\n  document.getElementById('mRowNum').value = rowNum;\\n  document.getElementById('mTopic').value = p.Topic || '';\\n  document.getElementById('mCustomMsg').value = p.Custom_Message || '';\\n  document.getElementById('mCaption').value = p.Caption || '';\\n  document.getElementById('mImgUrl').value = p.Image_URL || '';\\n  document.getElementById('mMediaType').value = p.Media_Type || 'IMAGE';\\n  document.getElementById('mVidUrl').value = p.Video_URL || '';\\n  document.getElementById('mScheduledAt').value = toLocalInput(p.Scheduled_At || '');\\n  toggleModalMediaUI();\\n  syncPreview(p.Image_URL || '', 'modalImgPreview');\\n  const mn = document.getElementById('mNotes');\\n  if (p.Notes) { mn.textContent = p.Notes; mn.style.display = 'block'; } else { mn.style.display = 'none'; }\\n  document.getElementById('editModal').style.display = 'flex';\\n}\\n\\nfunction closeModal() { document.getElementById('editModal').style.display = 'none'; }\\n\\nasync function saveModal(overrideStatus) {\\n  const rowNum = Number(document.getElementById('mRowNum').value);\\n  const p = allPosts.find(x => x.row_number === rowNum);\\n  if (!p) return;\\n  const Account = document.getElementById('mAccount').value;\\n  const Topic = document.getElementById('mTopic').value.trim();\\n  const Custom_Message = document.getElementById('mCustomMsg').value.trim();\\n  const Caption = document.getElementById('mCaption').value.trim();\\n  const Image_URL = document.getElementById('mImgUrl').value.trim();\\n  const Media_Type = document.getElementById('mMediaType').value;\\n  const Video_URL = document.getElementById('mVidUrl').value.trim();\\n  const Scheduled_At = fromLocalInput(document.getElementById('mScheduledAt').value);\\n  const Status = overrideStatus || p.Status;\\n  const _mOk = Media_Type === 'REELS' ? Video_URL.startsWith('https://') : Image_URL.startsWith('https://');\\n  if (Status === 'Approved' && (!_mOk || (!Caption && !Custom_Message))) {\\n    showToast('Add a public https:// ' + (Media_Type === 'REELS' ? 'MP4 Video URL' : 'Image URL') + ' and Caption before approving!');\\n    return;\\n  }\\n  const res = await apiCall({\\n    action: 'update_post', row_number: rowNum, Account, Topic, Custom_Message, Caption, Image_URL, Video_URL, Media_Type, Scheduled_At,\\n    Image_Prompt: p.Image_Prompt || '', Status,\\n    Notes: overrideStatus === 'Approved' ? 'Approved via Studio UI' : (p.Notes || ''),\\n    Created_At: p.Created_At || '',\\n    Approved_At: Status === 'Approved' ? (p.Approved_At || new Date().toISOString()) : (p.Approved_At || ''),\\n    Posted_At: p.Posted_At || ''\\n  });\\n  if (res.ok) {\\n    closeModal();\\n    if (overrideStatus === 'Approved' || overrideStatus === 'New') {\\n      showToast(overrideStatus === 'Approved' ? ('Row #' + rowNum + ' approved! Publishing...') : ('Row #' + rowNum + ' queued for AI...'));\\n      triggerRunQueue().catch(() => {}); startBurstSync();\\n    } else { showToast('Row #' + rowNum + ' updated!'); }\\n    await loadStudio(true);\\n  }\\n}\\n\\nasync function runQueueNow() {\\n  const btn = document.getElementById('runQueueBtn');\\n  btn.disabled = true; btn.textContent = '⏳ Running...';\\n  try {\\n    await triggerRunQueue();\\n    showToast('Queue triggered! Live Sync will update status automatically.');\\n  } catch (e) { showToast('Error: ' + e.message); }\\n  finally { setTimeout(() => { btn.disabled = false; btn.textContent = '⚡ Run AI & Publish Now'; }, 3000); }\\n}\\n\\nlet selectedRows = new Set();\\n\\nfunction toggleSelect(rowNum, checked) {\\n  if (checked) selectedRows.add(Number(rowNum));\\n  else selectedRows.delete(Number(rowNum));\\n  updateBulkBar();\\n}\\n\\nfunction toggleSelectAll(checked) {\\n  const list = filteredPosts();\\n  if (checked) {\\n    for (const p of list) selectedRows.add(Number(p.row_number));\\n  } else {\\n    for (const p of list) selectedRows.delete(Number(p.row_number));\\n  }\\n  updateBulkBar();\\n  renderPosts();\\n}\\n\\nfunction clearSelection() {\\n  selectedRows.clear();\\n  updateBulkBar();\\n  renderPosts();\\n}\\n\\nfunction updateBulkBar() {\\n  const bar = document.getElementById('bulkBar');\\n  const cnt = document.getElementById('selCount');\\n  if (!bar || !cnt) return;\\n  cnt.textContent = selectedRows.size;\\n  bar.style.display = selectedRows.size > 0 ? 'flex' : 'none';\\n}\\n\\nasync function bulkAction(targetStatus) {\\n  const ids = Array.from(selectedRows);\\n  if (!ids.length) return;\\n  const defName = allAccounts[0]?.Account_Name || 'Tattva_Sangam';\\n  let okCount = 0;\\n  let skipped = 0;\\n  showToast('Updating ' + ids.length + ' selected post(s)...');\\n  for (const rowNum of ids) {\\n    const p = allPosts.find(x => Number(x.row_number) === Number(rowNum));\\n    if (!p) continue;\\n    const _bmOk = p.Media_Type === 'REELS' ? String(p.Video_URL || '').startsWith('https://') : String(p.Image_URL || '').startsWith('https://');\\n    if (targetStatus === 'Approved' && (!_bmOk || (!p.Caption && !p.Custom_Message))) {\\n      skipped++;\\n      continue;\\n    }\\n    const Account = p.Account || defName;\\n    const res = await apiCall({\\n      action: 'update_post',\\n      row_number: rowNum,\\n      Account,\\n      Topic: p.Topic || '',\\n      Custom_Message: p.Custom_Message || '',\\n      Caption: p.Caption || '',\\n      Image_URL: p.Image_URL || '',\\n      Image_Prompt: p.Image_Prompt || '',\\n      Status: targetStatus,\\n      Notes: targetStatus === 'Approved' ? 'Bulk approved via Studio UI' : (p.Notes || ''),\\n      Created_At: p.Created_At || '',\\n      Approved_At: targetStatus === 'Approved' ? (p.Approved_At || new Date().toISOString()) : (p.Approved_At || ''),\\n      Posted_At: p.Posted_At || '',\\n      Scheduled_At: p.Scheduled_At || '',\\n      Media_Type: p.Media_Type || 'IMAGE',\\n      Video_URL: p.Video_URL || ''\\n    });\\n    if (res.ok) okCount++;\\n  }\\n  selectedRows.clear();\\n  updateBulkBar();\\n  if (okCount > 0 && (targetStatus === 'Approved' || targetStatus === 'New')) {\\n    showToast(okCount + ' post(s) set to ' + targetStatus + '! Processing one by one...' + (skipped ? ' (' + skipped + ' skipped: missing image/caption)' : ''));\\n    triggerRunQueue().catch(() => {}); startBurstSync();\\n    startBurstSync();\\n  } else {\\n    showToast('Updated ' + okCount + ' post(s).' + (skipped ? ' (' + skipped + ' skipped: missing image/caption)' : ''));\\n  }\\n  await loadStudio(true);\\n}\\n\\nasync function deleteRows(rowNumbers) {\\n  const nums = (rowNumbers || []).map(Number).filter(n => Number.isInteger(n) && n >= 2);\\n  if (!nums.length) return;\\n  if (!confirm('Permanently delete ' + nums.length + ' row(s) from Google Sheets?')) return;\\n  showToast('Deleting ' + nums.length + ' row(s)...');\\n  try {\\n    const res = await apiCall({ action: 'delete_posts', row_numbers: nums });\\n    if (res.ok) {\\n      for (const n of nums) selectedRows.delete(n);\\n      updateBulkBar();\\n      showToast('Deleted ' + nums.length + ' row(s)!');\\n      await loadStudio(true);\\n    } else {\\n      showToast('Delete failed');\\n    }\\n  } catch (e) {\\n    showToast('Delete error: ' + e.message);\\n  }\\n}\\n\\nasync function bulkDelete() {\\n  await deleteRows(Array.from(selectedRows));\\n}\\n\\nasync function deleteModalRow() {\\n  const r = Number(document.getElementById('mRowNum').value);\\n  closeModal();\\n  await deleteRows([r]);\\n}\\n\\nasync function testAccount(rowNum) {\\n  showToast('Testing Meta Graph API connection...');\\n  try {\\n    const res = await apiCall({ action: 'test_account', row_number: rowNum });\\n    if (res.ok) {\\n      showToast('✅ ' + res.Account_Name + ' connected to @' + (res.username || res.id) + '!');\\n    } else {\\n      alert('❌ ' + (res.Account_Name || 'Account') + ' (IG ID: ' + (res.igId || '') + ') failed:\\\\n\\\\n' + (res.error || 'Unknown error'));\\n    }\\n  } catch (e) {\\n    showToast('Test failed: ' + e.message);\\n  }\\n}\\n\\nfunction normAcc(name) {\\n  const s = String(name || '').trim();\\n  return s ? s.toLowerCase() : '__unassigned__';\\n}\\n\\nfunction postsByAccount() {\\n  if (activeAccount === 'ALL') return allPosts;\\n  const target = activeAccount.trim().toLowerCase();\\n  return allPosts.filter(p => normAcc(p.Account) === target);\\n}\\n\\nfunction filteredPosts() {\\n  const base = postsByAccount();\\n  if (activeFilter === 'All') return base;\\n  if (activeFilter === 'Queue') return base.filter(p => ['New', 'Needs Approval', 'Approved', ''].includes(p.Status || ''));\\n  if (activeFilter === 'Scheduled') return base.filter(p => isScheduledFuture(p));\\n  return base.filter(p => (p.Status || 'New') === activeFilter);\\n}\\n\\nfunction setAccountFilter(accName) {\\n  activeAccount = accName;\\n  const base = postsByAccount();\\n  if (activeFilter !== 'All' && !base.some(p => (p.Status || 'New') === activeFilter)) {\\n    activeFilter = 'All';\\n  }\\n  renderAccountTabs();\\n  renderTabs();\\n  renderPosts();\\n}\\n\\nfunction renderAccountTabs() {\\n  const counts = {};\\n  for (const p of allPosts) {\\n    const k = normAcc(p.Account);\\n    counts[k] = (counts[k] || 0) + 1;\\n  }\\n  const list = [{ Account_Name: 'ALL', label: 'All Accounts (' + allPosts.length + ')' }]\\n    .concat(allAccounts.map(a => ({\\n      Account_Name: a.Account_Name,\\n      label: '@' + a.Account_Name + ' (' + (counts[a.Account_Name.trim().toLowerCase()] || 0) + ')'\\n    })))\\n    .concat(counts['__unassigned__'] ? [{ Account_Name: '__unassigned__', label: 'Unassigned (' + counts['__unassigned__'] + ')' }] : []);\\n  document.getElementById('accountTabs').innerHTML = list.map(x =>\\n    `<button class=\\\"tab acc-tab ${activeAccount === x.Account_Name ? 'active' : ''}\\\" onclick=\\\"setAccountFilter('${esc(x.Account_Name)}')\\\">${esc(x.label)}</button>`\\n  ).join('');\\n}\\n\\nfunction renderTabs() {\\n  const base = postsByAccount();\\n  const counts = { All: base.length, Queue: 0, Scheduled: 0 };\\n  for (const p of base) {\\n    const s = p.Status || 'New';\\n    counts[s] = (counts[s] || 0) + 1;\\n    if (['New', 'Needs Approval', 'Approved', ''].includes(s)) counts.Queue++;\\n    if (isScheduledFuture(p)) counts.Scheduled++;\\n  }\\n  const order = ['All', 'Queue', 'Scheduled', 'Needs Approval', 'New', 'Approved', 'Posted', 'Error', 'Rejected'];\\n  const alwaysShow = new Set(['All', 'Queue', 'Scheduled', 'Needs Approval', 'Approved', 'Posted', 'Error']);\\n  document.getElementById('filterTabs').innerHTML = order\\n    .filter(k => alwaysShow.has(k) || counts[k])\\n    .map(k => `<button class=\\\"tab ${activeFilter === k ? 'active' : ''}\\\" onclick=\\\"setFilter('${k}')\\\">${k} (${counts[k] || 0})</button>`)\\n    .join('');\\n  document.getElementById('queueSummary').textContent = `Showing ${filteredPosts().length} of ${base.length} posts`;\\n}\\n\\nfunction setFilter(f) { activeFilter = f; renderTabs(); renderPosts(); }\\nfunction setView(m) {\\n  viewMode = m;\\n  document.getElementById('viewTableBtn').className = 'btn btn-sm' + (m === 'table' ? ' btn-primary' : '');\\n  document.getElementById('viewCardsBtn').className = 'btn btn-sm' + (m === 'cards' ? ' btn-primary' : '');\\n  renderPosts();\\n}\\n\\nfunction renderPosts() {\\n  document.getElementById('viewTableBtn').className = 'btn btn-sm' + (viewMode === 'table' ? ' btn-primary' : '');\\n  document.getElementById('viewCardsBtn').className = 'btn btn-sm' + (viewMode === 'cards' ? ' btn-primary' : '');\\n  const list = filteredPosts();\\n  const defName = allAccounts[0]?.Account_Name || 'Tattva_Sangam';\\n\\n  if (!list.length) {\\n    document.getElementById('postsContainer').innerHTML = '<div class=\\\"panel\\\">No posts match this filter.</div>';\\n    return;\\n  }\\n\\n  if (viewMode === 'table') {\\n    document.getElementById('postsContainer').innerHTML = `\\n      <div class=\\\"table-wrap\\\">\\n        <table>\\n          <thead>\\n            <tr>\\n              <th style=\\\"width:34px;\\\"><input type=\\\"checkbox\\\" id=\\\"selAllBox\\\" onchange=\\\"toggleSelectAll(this.checked)\\\" title=\\\"Select All\\\" /></th>\\n              <th>Thumb</th>\\n              <th>Row / Account</th>\\n              <th>Topic &amp; Caption</th>\\n              <th>Status</th>\\n              <th>Dates (Created / Approved / Posted)</th>\\n              <th>Actions</th>\\n            </tr>\\n          </thead>\\n          <tbody>\\n            ${list.map(p => {\\n              const r = p.row_number;\\n              const st = p.Status || 'New';\\n              const acc = p.Account || defName;\\n              const isErr = st === 'Error';\\n              const isSel = selectedRows.has(Number(r));\\n              const accDisplay = p.Account ? ('@' + p.Account) : 'Unassigned';\\n              return `<tr>\\n                <td><input type=\\\"checkbox\\\" ${isSel ? 'checked' : ''} onchange=\\\"toggleSelect(${r}, this.checked)\\\" /></td>\\n                <td>\\n                  ${p.Media_Type === 'REELS'\\n                    ? `<div class=\\\"thumb-empty\\\" onclick=\\\"openEditModal(${r})\\\" style=\\\"cursor:pointer;border-color:var(--accent);color:#ddd6fe;\\\">🎬<br/>REEL</div>`\\n                    : (p.Image_URL\\n                        ? `<img class=\\\"thumb\\\" src=\\\"${esc(p.Image_URL)}\\\" onclick=\\\"openEditModal(${r})\\\" title=\\\"Click to preview/edit\\\" />`\\n                        : `<div class=\\\"thumb-empty\\\" onclick=\\\"openEditModal(${r})\\\" style=\\\"cursor:pointer;\\\">No Img</div>`)}\\n                </td>\\n                <td>\\n                  <div><strong>#${r}</strong></div>\\n                  <div style=\\\"margin-top:4px;\\\"><span class=\\\"acc-badge\\\">${esc(accDisplay)}</span></div>\\n                  ${p.IG_Post_ID ? `<div class=\\\"hint\\\">IG: ${esc(p.IG_Post_ID)}</div>` : ''}\\n                </td>\\n                <td>\\n                  <strong style=\\\"color:var(--gold);\\\">${esc(p.Topic || '(Untitled)')}</strong>\\n                  <div class=\\\"cap-preview\\\">${esc(p.Caption || p.Custom_Message || '(Pending AI caption)')}</div>\\n                  ${p.Notes ? `<div class=\\\"note-mini ${isErr ? '' : 'note-ok'}\\\">${esc(p.Notes.slice(0, 140))}</div>` : ''}\\n                </td>\\n                <td><span class=\\\"status-pill ${esc(st)}\\\">${esc(isScheduledFuture(p) ? 'Scheduled' : st)}</span></td>\\n                <td>\\n                  <div class=\\\"date-line\\\"><strong>Created:</strong> ${esc(fmtDate(p.Created_At))}</div>\\n                  <div class=\\\"date-line\\\"><strong>Approved:</strong> ${esc(fmtDate(p.Approved_At))}</div>\\n                  <div class=\\\"date-line\\\"><strong>Posted:</strong> ${esc(fmtDate(p.Posted_At))}</div>\\n                  ${p.Scheduled_At ? `<div class=\\\"date-line\\\" style=\\\"color:#fbbf24;\\\"><strong>Sched:</strong> ${esc(fmtDate(p.Scheduled_At))}</div>` : ''}\\n                </td>\\n                <td>\\n                  <div style=\\\"display:flex;flex-wrap:wrap;gap:5px;min-width:155px;\\\">\\n                    <button class=\\\"btn btn-sm btn-green\\\" onclick=\\\"quickAction(${r}, 'Approved')\\\" title=\\\"Approve &amp; Publish\\\">✅</button>\\n                    <button class=\\\"btn btn-sm\\\" onclick=\\\"openEditModal(${r})\\\" title=\\\"Edit / Upload Image\\\">✏️</button>\\n                    <button class=\\\"btn btn-sm btn-primary\\\" onclick=\\\"quickAction(${r}, 'New')\\\" title=\\\"Re-run AI\\\">🔄</button>\\n                    <button class=\\\"btn btn-sm btn-red\\\" onclick=\\\"quickAction(${r}, 'Rejected')\\\" title=\\\"Reject\\\">❌</button>\\n                    <button class=\\\"btn btn-sm btn-red\\\" onclick=\\\"deleteRows([${r}])\\\" title=\\\"Delete Row\\\">🗑️</button>\\n                  </div>\\n                </td>\\n              </tr>`;\\n            }).join('')}\\n          </tbody>\\n        </table>\\n      </div>`;\\n    return;\\n  }\\n\\n  document.getElementById('postsContainer').innerHTML = '<div class=\\\"cards\\\">' + list.map((p) => {\\n    const r = p.row_number;\\n    const st = p.Status || 'New';\\n    const acc = p.Account || defName;\\n    const accOpts = (allAccounts.length ? allAccounts : [{ Account_Name: defName }]).map(a =>\\n      `<option value=\\\"${esc(a.Account_Name)}\\\" ${a.Account_Name === acc ? 'selected' : ''}>${esc(a.Account_Name)}</option>`\\n    ).join('');\\n    return `<article class=\\\"post-card\\\">\\n      <div class=\\\"card-media\\\">\\n        ${p.Image_URL ? `<img src=\\\"${esc(p.Image_URL)}\\\" alt=\\\"Post image\\\" />` : '<div class=\\\"no-img\\\">No image yet</div>'}\\n        <span class=\\\"badge status-pill ${esc(st)}\\\">${esc(st)}</span>\\n        <span class=\\\"acc-pill acc-badge\\\">@${esc(acc)}</span>\\n      </div>\\n      <div class=\\\"card-body\\\">\\n        <div class=\\\"card-meta\\\">\\n          <label style=\\\"display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;\\\"><input type=\\\"checkbox\\\" ${selectedRows.has(Number(r)) ? 'checked' : ''} onchange=\\\"toggleSelect(${r}, this.checked)\\\" /> Row #${r}</label><span> ${p.IG_Post_ID ? '• IG: ' + esc(p.IG_Post_ID) : ''}</span>\\n          <span>Created: ${esc(fmtDate(p.Created_At))}</span>\\n        </div>\\n        <div class=\\\"card-meta\\\">\\n          <span>Approved: ${esc(fmtDate(p.Approved_At))}</span>\\n          <span>Posted: ${esc(fmtDate(p.Posted_At))}</span>\\n        </div>\\n        <div class=\\\"row-2\\\">\\n          <div><label style=\\\"margin-top:2px;\\\">Account</label><select id=\\\"acc_${r}\\\">${accOpts}</select></div>\\n          <div><label style=\\\"margin-top:2px;\\\">Topic</label><input type=\\\"text\\\" id=\\\"topic_${r}\\\" value=\\\"${esc(p.Topic)}\\\" /></div>\\n        </div>\\n        <label>Custom Message (optional)</label>\\n        <textarea id=\\\"cmsg_${r}\\\" style=\\\"min-height:46px;\\\">${esc(p.Custom_Message)}</textarea>\\n        <label>Final Caption</label>\\n        <textarea id=\\\"cap_${r}\\\" style=\\\"min-height:95px;\\\">${esc(p.Caption)}</textarea>\\n        <label>Image URL / Upload Custom</label>\\n        <div style=\\\"display:flex;gap:6px;align-items:center;\\\">\\n          <input type=\\\"text\\\" id=\\\"img_${r}\\\" value=\\\"${esc(p.Image_URL)}\\\" style=\\\"flex:1;\\\" />\\n          <label class=\\\"btn btn-sm\\\" style=\\\"margin:0;cursor:pointer;\\\">\\n            📷 Upload\\n            <input type=\\\"file\\\" accept=\\\"image/*\\\" onchange=\\\"uploadCardImage(${r}, this)\\\" style=\\\"display:none;\\\" />\\n          </label>\\n        </div>\\n        ${p.Notes ? `<div class=\\\"card-notes\\\">${esc(p.Notes)}</div>` : ''}\\n        <div class=\\\"card-actions\\\">\\n          <button class=\\\"btn btn-sm btn-green\\\" onclick=\\\"saveCard(${r}, 'Approved')\\\">✅ Approve</button>\\n          <button class=\\\"btn btn-sm\\\" onclick=\\\"saveCard(${r})\\\">💾 Save</button>\\n          <button class=\\\"btn btn-sm btn-primary\\\" onclick=\\\"saveCard(${r}, 'New')\\\">🔄 Re-run AI</button>\\n          <button class=\\\"btn btn-sm btn-red\\\" onclick=\\\"saveCard(${r}, 'Rejected')\\\">❌ Reject</button>\\n          <button class=\\\"btn btn-sm btn-red\\\" onclick=\\\"deleteRows([${r}])\\\">🗑️ Delete</button>\\n        </div>\\n      </div>\\n    </article>`;\\n  }).join('') + '</div>';\\n}\\n\\nlet burstTimer = null;\\nfunction startBurstSync() {\\n  clearInterval(burstTimer);\\n  let ticks = 0;\\n  burstTimer = setInterval(() => {\\n    ticks++;\\n    loadStudio(false);\\n    if (ticks >= 7) clearInterval(burstTimer);\\n  }, 4000);\\n}\\nif (getStudioToken()) {\\n  showApp();\\n  loadStudio(true);\\n} else {\\n  showLogin('');\\n}\\nsetInterval(() => { if (getStudioToken()) loadStudio(false); }, 30000);\\n</script>\\n</body>\\n</html>\" } }];"
+      },
+      "id": "render-studio-html",
+      "name": "Render Studio HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        }
+      },
+      "id": "api-read-accounts",
+      "name": "API Read Accounts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        -260
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        }
+      },
+      "id": "api-read-posts",
+      "name": "API Read Posts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        -260
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('API Config').first().json;\nconst accounts = $('API Read Accounts').all()\n  .map(i => i.json || {})\n  .filter(r => r.row_number !== undefined && r.Account_Name)\n  .map(r => ({\n    row_number: r.row_number,\n    Account_Name: r.Account_Name || '',\n    IG_Business_Account_ID: r.IG_Business_Account_ID || '',\n    has_token: Boolean(String(r.IG_Access_Token || '').trim()),\n    token_preview: (() => { const t = String(r.IG_Access_Token || '').trim(); return t.length > 10 ? (t.slice(0, 6) + '••••••' + t.slice(-4)) : (t ? '••••••' : ''); })(),\n    Brand_Niche: r.Brand_Niche || '',\n    Brand_Tone: r.Brand_Tone || '',\n    Static_Footer: r.Static_Footer || '',\n    Active: r.Active || 'Yes'\n  }));\n\nconst seen = new Set();\nconst posts = [];\nfor (const i of $input.all()) {\n  const r = i.json || {};\n  if (r.row_number === undefined || seen.has(r.row_number)) continue;\n  if (!(r.Topic || r.Caption || r.Custom_Message || r.Image_URL || r.Video_URL || r.Status)) continue;\n  seen.add(r.row_number);\n  let postedAt = r.Posted_At || '';\n  if (!postedAt && r.Notes) {\n    const m = String(r.Notes).match(/Published(?: [^\\n]+)? on (\\d{4}-\\d{2}-\\d{2}T[^\\s]+)/);\n    if (m) postedAt = m[1];\n  }\n  posts.push({\n    row_number: r.row_number,\n    Account: r.Account || '',\n    Topic: r.Topic || '',\n    Image_URL: r.Image_URL || '',\n    Image_Prompt: r.Image_Prompt || '',\n    Caption: r.Caption || '',\n    Custom_Message: r.Custom_Message || '',\n    Status: r.Status || '',\n    IG_Post_ID: r.IG_Post_ID || '',\n    Notes: r.Notes || '',\n    Created_At: r.Created_At || '',\n    Approved_At: r.Approved_At || '',\n    Posted_At: postedAt,\n    Scheduled_At: r.Scheduled_At || '',\n    Media_Type: String(r.Media_Type || 'IMAGE').trim().toUpperCase() === 'REELS' ? 'REELS' : 'IMAGE',\n    Video_URL: r.Video_URL || ''\n  });\n}\nposts.sort((a, b) => Number(b.row_number) - Number(a.row_number));\n\nreturn [{ json: {\n  ok: true,\n  posts,\n  accounts,\n  settings: {\n    static_footer: cfg.static_footer,\n    brand_niche: cfg.brand_niche,\n    cloudinary_cloud_name: cfg.cloudinary_cloud_name || '',\n    cloudinary_upload_preset: cfg.cloudinary_upload_preset || ''\n  }\n} }];"
+      },
+      "id": "fmt-load-resp",
+      "name": "Format Load Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-saveacc",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "save_account",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-saveacc",
+      "name": "Is Save Account?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        }
+      },
+      "id": "api-read-acc-save",
+      "name": "API Read Accounts (Save)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        40
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $('Parse API Request').first().json.body || {};\nconst existing = $input.all().map(i => i.json || {}).filter(r => r.row_number !== undefined);\nconst isCreate = b.mode === 'create' || !b.row_number;\nconst match = !isCreate ? existing.find(r => Number(r.row_number) === Number(b.row_number)) : null;\nconst sourceAcc = b.source_row_number ? existing.find(r => Number(r.row_number) === Number(b.source_row_number)) : null;\nconst token = String(b.IG_Access_Token || '').trim()\n  || (match ? String(match.IG_Access_Token || '') : '')\n  || (sourceAcc ? String(sourceAcc.IG_Access_Token || '') : '');\n\nreturn [{\n  json: {\n    _isUpdate: Boolean(match),\n    row_number: match ? Number(match.row_number) : undefined,\n    Account_Name: String(b.Account_Name || '').trim(),\n    IG_Business_Account_ID: String(b.IG_Business_Account_ID || '').trim(),\n    IG_Access_Token: token,\n    Brand_Niche: String(b.Brand_Niche || '').trim(),\n    Brand_Tone: String(b.Brand_Tone || '').trim(),\n    Static_Footer: String(b.Static_Footer || '').trim(),\n    Active: String(b.Active || 'Yes').trim()\n  }\n}];"
+      },
+      "id": "prep-acc-row",
+      "name": "Prep Account Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-acc-upd",
+              "leftValue": "={{ $json._isUpdate }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-acc-update",
+      "name": "Is Existing Account?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1640,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "api-update-acc",
+      "name": "API Update Account",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1880,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "api-append-acc",
+      "name": "API Append Account",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1880,
+        100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-create",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "create_post",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-create",
+      "name": "Is Create Post?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        }
+      },
+      "id": "api-read-acc-create",
+      "name": "API Read Accounts (Create)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        180
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('API Config').first().json;\nconst accs = $input.all().map(i => i.json || {}).filter(r => r.Account_Name);\nconst p = $('Parse API Request').first().json.body || {};\nconst reqAcc = String(p.Account || '').trim();\nconst acc = accs.find(a => a.Account_Name.toLowerCase() === reqAcc.toLowerCase()) || accs.find(a => a.Active !== 'No') || accs[0] || {};\nconst footer = String(acc.Static_Footer || cfg.static_footer || '').trim();\n\nconst customMsg = String(p.Custom_Message || '').trim();\nlet caption = '';\nif (customMsg) {\n  caption = footer && !customMsg.includes(footer) ? (customMsg + '\\n\\n' + footer) : customMsg;\n}\nconst now = new Date().toISOString();\nconst st = String(p.Status || 'New').trim();\nconst mediaType = String(p.Media_Type || 'IMAGE').trim().toUpperCase() === 'REELS' ? 'REELS' : 'IMAGE';\n\nreturn [{\n  json: {\n    Account: acc.Account_Name || reqAcc || 'Tattva_Sangam',\n    Topic: String(p.Topic || '').trim(),\n    Image_URL: String(p.Image_URL || '').trim(),\n    Image_Prompt: '',\n    Caption: caption,\n    Custom_Message: customMsg,\n    Status: st,\n    IG_Post_ID: '',\n    Notes: 'Created via Studio by ' + ($('Parse API Request').first().json._authUser || 'user'),\n    Created_At: now,\n    Approved_At: st === 'Approved' ? now : '',\n    Posted_At: '',\n    Scheduled_At: String(p.Scheduled_At || '').trim(),\n    Media_Type: mediaType,\n    Video_URL: String(p.Video_URL || '').trim()\n  }\n}];"
+      },
+      "id": "prep-new-post-row",
+      "name": "Prep New Post Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "api-append-post",
+      "name": "API Append Post",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        180
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        }
+      },
+      "id": "api-read-acc-update",
+      "name": "API Read Accounts (Update)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        320
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('API Config').first().json;\nconst accs = $input.all().map(i => i.json || {}).filter(r => r.Account_Name);\nconst p = $('Parse API Request').first().json.body || {};\nconst reqAcc = String(p.Account || '').trim();\nconst acc = accs.find(a => a.Account_Name.toLowerCase() === reqAcc.toLowerCase()) || accs.find(a => a.Active !== 'No') || accs[0] || {};\nconst footer = String(acc.Static_Footer || cfg.static_footer || '').trim();\n\nlet cap = String(p.Caption || '').trim();\nconst customMsg = String(p.Custom_Message || '').trim();\nif (!cap && customMsg) cap = customMsg;\nconst st = String(p.Status || '').trim();\nif (st === 'Approved' && cap && footer && !cap.includes(footer)) {\n  cap = cap + '\\n\\n' + footer;\n}\nconst now = new Date().toISOString();\nconst mediaType = String(p.Media_Type || 'IMAGE').trim().toUpperCase() === 'REELS' ? 'REELS' : 'IMAGE';\n\nreturn [{\n  json: {\n    row_number: Number(p.row_number),\n    Account: acc.Account_Name || reqAcc || 'Tattva_Sangam',\n    Topic: String(p.Topic || '').trim(),\n    Image_URL: String(p.Image_URL || '').trim(),\n    Image_Prompt: String(p.Image_Prompt || '').trim(),\n    Caption: cap,\n    Custom_Message: customMsg,\n    Status: st,\n    Notes: String(p.Notes || '').trim(),\n    Created_At: String(p.Created_At || now),\n    Approved_At: st === 'Approved' ? String(p.Approved_At || now) : String(p.Approved_At || ''),\n    Posted_At: String(p.Posted_At || ''),\n    Scheduled_At: String(p.Scheduled_At || '').trim(),\n    Media_Type: mediaType,\n    Video_URL: String(p.Video_URL || '').trim()\n  }\n}];"
+      },
+      "id": "prep-update-post-row",
+      "name": "Prep Update Post Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "api-update-post",
+      "name": "API Update Post",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        }
+      },
+      "id": "read-accounts-studio-1",
+      "name": "Read Accounts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        580,
+        620
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nconst fallbackFooter = String(cfg.static_footer || '').trim();\nconst accounts = $('Read Accounts').all()\n  .map(i => i.json || {})\n  .filter(a => a.Account_Name && String(a.Active || 'Yes').trim().toLowerCase() !== 'no');\nconst defaultAcc = accounts[0] || {\n  Account_Name: 'Tattva_Sangam',\n  IG_Business_Account_ID: cfg.ig_business_account_id,\n  IG_Access_Token: cfg.ig_access_token,\n  Brand_Niche: cfg.brand_niche,\n  Brand_Tone: cfg.brand_tone,\n  Static_Footer: fallbackFooter\n};\n\nconst pickAccount = (name) => {\n  const n = String(name || '').trim().toLowerCase();\n  const found = n ? accounts.find(a => String(a.Account_Name || '').trim().toLowerCase() === n) : null;\n  const a = found || defaultAcc;\n  return {\n    _accountName: String(a.Account_Name || 'Tattva_Sangam').trim(),\n    _igBusinessId: String(a.IG_Business_Account_ID || cfg.ig_business_account_id || '').trim(),\n    _igAccessToken: String(a.IG_Access_Token || cfg.ig_access_token || '').trim(),\n    _brandNiche: String(a.Brand_Niche || cfg.brand_niche || '').trim(),\n    _brandTone: String(a.Brand_Tone || cfg.brand_tone || '').trim(),\n    _staticFooter: String(a.Static_Footer || fallbackFooter || '').trim()\n  };\n};\n\nconst appendFooter = (text, footer) => {\n  const b = String(text || '').trim();\n  const f = String(footer || '').trim();\n  if (!f) return b;\n  if (!b) return f;\n  if (b.includes(f)) return b;\n  return b + '\\n\\n' + f;\n};\n\nconst items = $input.all();\nconst seenRows = new Set();\nconst allExistingTopics = [];\nconst validItems = [];\n\nfor (const item of items) {\n  const r = item.json || {};\n  if (r.row_number !== undefined) {\n    if (seenRows.has(r.row_number)) continue;\n    seenRows.add(r.row_number);\n  }\n  const hasAnyData = r.row_number !== undefined || r.Topic || r.Image_URL || r.Video_URL || r.Caption || r.Custom_Message || r.Status;\n  if (!hasAnyData) continue;\n  validItems.push(r);\n  if (r.Topic && String(r.Topic).trim()) {\n    allExistingTopics.push(String(r.Topic).trim());\n  }\n}\n\nconst existingTopicsHint = allExistingTopics.slice(-25).join(' | ');\nconst toPublish = [];\nconst toGenerate = [];\nconst nowMs = Date.now();\n\nfor (const row of validItems) {\n  const accCtx = pickAccount(row.Account);\n  const status = String(row.Status || '').trim().toLowerCase();\n  const topic = String(row.Topic || '').trim();\n  const imageUrl = String(row.Image_URL || '').trim();\n  const videoUrl = String(row.Video_URL || '').trim();\n  const mediaType = String(row.Media_Type || 'IMAGE').trim().toUpperCase() === 'REELS' ? 'REELS' : 'IMAGE';\n  const customMsg = String(row.Custom_Message || '').trim();\n  const caption = String(row.Caption || '').trim();\n  const scheduledAt = String(row.Scheduled_At || '').trim();\n\n  if (status === 'approved') {\n    if (scheduledAt) {\n      const schedMs = Date.parse(scheduledAt);\n      if (!isNaN(schedMs) && schedMs > nowMs) {\n        continue; // Scheduled for a future time — wait until Scheduled_At arrives\n      }\n    }\n    const finalCap = appendFooter(caption || customMsg, accCtx._staticFooter);\n    toPublish.push({\n      json: {\n        ...row,\n        ...accCtx,\n        Account: accCtx._accountName,\n        Topic: topic,\n        Image_URL: imageUrl,\n        Video_URL: videoUrl,\n        Media_Type: mediaType,\n        Custom_Message: customMsg,\n        Caption: finalCap,\n        Scheduled_At: scheduledAt,\n        Created_At: row.Created_At || new Date().toISOString(),\n        Approved_At: row.Approved_At || new Date().toISOString(),\n        Posted_At: row.Posted_At || '',\n        _action: 'publish'\n      }\n    });\n  } else if (status === '' || status === 'new' || status === 'draft' || status === 'generate') {\n    toGenerate.push({\n      json: {\n        ...row,\n        ...accCtx,\n        Account: accCtx._accountName,\n        Topic: topic,\n        Image_URL: imageUrl,\n        Video_URL: videoUrl,\n        Media_Type: mediaType,\n        Image_Prompt: String(row.Image_Prompt || '').trim(),\n        Caption: caption,\n        Custom_Message: customMsg,\n        Status: String(row.Status || '').trim(),\n        IG_Post_ID: String(row.IG_Post_ID || '').trim(),\n        Notes: String(row.Notes || '').trim(),\n        Scheduled_At: scheduledAt,\n        Created_At: row.Created_At || new Date().toISOString(),\n        Approved_At: row.Approved_At || '',\n        Posted_At: row.Posted_At || '',\n        _existingTopics: existingTopicsHint,\n        needsAiChat: !customMsg,\n        needsImageGen: mediaType === 'IMAGE' && !imageUrl,\n        _action: 'generate',\n        _rowMode: row.row_number ? 'update' : 'append'\n      }\n    });\n  }\n}\n\nreturn [...toPublish, ...toGenerate];"
+      },
+      "id": "route-rows-studio-1",
+      "name": "Route Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $json._igBusinessId }}/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._igMediaPayload) }}",
+        "options": {}
+      },
+      "id": "ig-step1-studio-1",
+      "name": "IG Step 1: Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        380
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $('Check Post Media').first().json._igBusinessId }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $json.creation_id, access_token: $('Check Post Media').first().json._igAccessToken }) }}",
+        "options": {}
+      },
+      "id": "ig-step2-studio-1",
+      "name": "IG Step 2: Publish Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3240,
+        260
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orig = $('Check Post Media').first().json || {};\nconst res = $input.item.json || {};\nconst ok = Boolean(res.id);\nconst now = new Date().toISOString();\nreturn {\n  row_number: orig.row_number,\n  Account: orig._accountName || orig.Account || '',\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Custom_Message: orig.Custom_Message || '',\n  Status: ok ? 'Posted' : 'Error',\n  IG_Post_ID: ok ? String(res.id) : (orig.IG_Post_ID || ''),\n  Notes: ok ? ('Published ' + (orig.Media_Type || 'IMAGE') + ' to @' + (orig._accountName || orig.Account) + ' on ' + now) : ('Publish failed: ' + JSON.stringify(res.error || res)),\n  Created_At: orig.Created_At || now,\n  Approved_At: orig.Approved_At || now,\n  Posted_At: ok ? now : (orig.Posted_At || ''),\n  Scheduled_At: orig.Scheduled_At || '',\n  Media_Type: orig.Media_Type || 'IMAGE',\n  Video_URL: orig.Video_URL || ''\n};"
+      },
+      "id": "prep-pub-studio-1",
+      "name": "Prepare Published Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3460,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orig = $('Check Post Media').first().json || {};\nconst res = $input.item.json || {};\nreturn {\n  row_number: orig.row_number,\n  Account: orig._accountName || orig.Account || '',\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Custom_Message: orig.Custom_Message || '',\n  Status: 'Error',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Notes: 'IG container error: ' + JSON.stringify(res.error || res),\n  Created_At: orig.Created_At || '',\n  Approved_At: orig.Approved_At || '',\n  Posted_At: orig.Posted_At || '',\n  Scheduled_At: orig.Scheduled_At || '',\n  Media_Type: orig.Media_Type || 'IMAGE',\n  Video_URL: orig.Video_URL || ''\n};"
+      },
+      "id": "prep-cerr-studio-1",
+      "name": "Prepare Container Error Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3240,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orig = $input.item.json || {};\nreturn {\n  row_number: orig.row_number,\n  Account: orig._accountName || orig.Account || '',\n  Topic: orig.Topic || '',\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: orig.Image_Prompt || '',\n  Caption: orig.Caption || '',\n  Custom_Message: orig.Custom_Message || '',\n  Status: 'Error',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Notes: orig._invalidReason || 'Cannot publish: valid media URL and Caption are required.',\n  Created_At: orig.Created_At || '',\n  Approved_At: orig.Approved_At || '',\n  Posted_At: orig.Posted_At || '',\n  Scheduled_At: orig.Scheduled_At || '',\n  Media_Type: orig.Media_Type || 'IMAGE',\n  Video_URL: orig.Video_URL || ''\n};"
+      },
+      "id": "prep-inv-studio-1",
+      "name": "Prepare Invalid Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nlet row = {};\ntry { row = $('Prep Trend Query').item.json; } catch (e) { row = $('Prep Trend Query').all()[$itemIndex]?.json || {}; }\n\n// Parse Google Search Autocomplete suggestions safely\nlet suggestions = [];\ntry {\n  const raw = $input.item.json;\n  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;\n  if (Array.isArray(parsed) && Array.isArray(parsed[1])) {\n    suggestions = parsed[1].map(String).slice(0, 8);\n  } else if (parsed && Array.isArray(parsed.data) && Array.isArray(parsed.data[1])) {\n    suggestions = parsed.data[1].map(String).slice(0, 8);\n  }\n} catch (e) {}\n\nconst niche = row._brandNiche || cfg.brand_niche;\nconst tone = row._brandTone || cfg.brand_tone;\nconst accTag = String(row._accountName || 'TattvaSangam').replace(/[^a-zA-Z0-9_]/g, '');\nconst avoid = row._existingTopics ? ('\\nIMPORTANT: Do NOT repeat or closely paraphrase any of these already-used topics: ' + row._existingTopics) : '';\nconst trendLine = suggestions.length\n  ? ('\\nReal Google Search queries people are currently searching for this topic: ' + suggestions.join(' | '))\n  : '';\n\nconst topicLine = row.Topic\n  ? `Use this exact topic: \"${row.Topic}\"`\n  : `Invent a completely fresh, high-save Instagram post topic in this niche: \"${niche}\".${avoid}`;\n\nconst systemPrompt = `You are an expert Instagram organic-growth strategist and content writer. Respond ONLY with valid JSON containing exactly three string keys: \"topic\", \"caption\", and \"image_prompt\".`;\n\nconst userPrompt = `${topicLine}${trendLine}\nBrand niche & services: ${niche}\nBrand voice & tone (strictly voice/style, NOT hashtags): ${tone}\n\nRequirements:\n- \"topic\": short 4-10 word topic summary (keep existing topic if provided).\n- \"caption\": high-retention Instagram caption structured for maximum Saves & Shares on a growing account:\n  1) Scroll-stopping hook on Line 1 (curiosity, mistake, or direct benefit aligned with the search queries).\n  2) Short, scannable, save-worthy value (e.g., 3-5 clear bullet points, signs, or actionable steps).\n  3) Save/Share call-to-action (e.g., \"Save this post for reference or share it with someone who needs this\").\n  4) End with 5-7 targeted SEO hashtags using a 3-tier strategy (do NOT add contact details or DM footer—that is appended automatically):\n     • 2-3 micro-niche specific tags directly matching this exact topic & Google search queries (10K-100K post range, where a small account can rank).\n     • 2 mid-size niche tags (100K-1M range).\n     • 1-2 branded/community tags including #${accTag}.\n- \"image_prompt\": detailed square (1:1) visual description suitable for Gemini image generation (no text overlays unless essential).`;\n\nreturn {\n  ...row,\n  geminiChatPayload: {\n    tools: [{ googleSearch: {} }],\n    systemInstruction: { parts: [{ text: systemPrompt }] },\n    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],\n    generationConfig: { temperature: 0.85, responseMimeType: 'application/json' }\n  }\n};"
+      },
+      "id": "build-prompt-studio-1",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2260,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let orig = {};\ntry { orig = $('Build AI Prompt').item.json; } catch (e) { orig = $('Build AI Prompt').all()[$itemIndex]?.json || {}; }\n\nconst resp = $input.item.json || {};\nif (resp.error) {\n  throw new Error('Gemini Chat error: ' + (resp.error.message || JSON.stringify(resp.error)));\n}\n\nconst parts = resp.candidates?.[0]?.content?.parts || [];\nconst rawText = parts.map((p) => p.text || '').join('').trim();\n\nlet parsed = {};\ntry {\n  const cleaned = rawText.replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/i, '').trim();\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = JSON.parse(match ? match[0] : cleaned);\n} catch (e) {\n  parsed = {\n    topic: orig.Topic || 'AI Generated Post',\n    caption: rawText || '',\n    image_prompt: orig.Image_Prompt || 'Square editorial artwork'\n  };\n}\n\nconst footer = String(orig._staticFooter || '').trim();\nlet finalCaption = String(parsed.caption || orig.Caption || '').trim();\nif (footer && finalCaption && !finalCaption.includes(footer)) {\n  finalCaption = finalCaption + '\\n\\n' + footer;\n}\n\nreturn {\n  row_number: orig.row_number,\n  _rowMode: orig._rowMode || (orig.row_number ? 'update' : 'append'),\n  _accountName: orig._accountName || orig.Account || '',\n  Account: orig._accountName || orig.Account || '',\n  Topic: orig.Topic || String(parsed.topic || '').trim(),\n  Image_URL: orig.Image_URL || '',\n  Image_Prompt: String(parsed.image_prompt || orig.Image_Prompt || '').trim(),\n  Caption: finalCaption,\n  Custom_Message: orig.Custom_Message || '',\n  IG_Post_ID: orig.IG_Post_ID || '',\n  Created_At: orig.Created_At || new Date().toISOString(),\n  Approved_At: orig.Approved_At || '',\n  Posted_At: orig.Posted_At || '',\n  Scheduled_At: orig.Scheduled_At || '',\n  Media_Type: orig.Media_Type || 'IMAGE',\n  Video_URL: orig.Video_URL || '',\n  needsImageGen: orig.needsImageGen,\n  _usedCustomMsg: false\n};"
+      },
+      "id": "parse-ai-studio-1",
+      "name": "Parse AI Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const row = $input.item.json || {};\nconst footer = String(row._staticFooter || '').trim();\nconst customMsg = String(row.Custom_Message || '').trim();\nconst finalCaption = (footer && customMsg && !customMsg.includes(footer))\n  ? (customMsg + '\\n\\n' + footer)\n  : customMsg;\n\nconst visualSubject = row.Topic || customMsg.slice(0, 180);\nconst imgPrompt = row.Image_Prompt || ('Square 1:1 editorial artwork visually representing: ' + visualSubject);\n\nreturn {\n  row_number: row.row_number,\n  _rowMode: row._rowMode || (row.row_number ? 'update' : 'append'),\n  _accountName: row._accountName || row.Account || '',\n  Account: row._accountName || row.Account || '',\n  Topic: row.Topic || customMsg.slice(0, 60),\n  Image_URL: row.Image_URL || '',\n  Image_Prompt: imgPrompt,\n  Caption: finalCaption,\n  Custom_Message: customMsg,\n  IG_Post_ID: row.IG_Post_ID || '',\n  Created_At: row.Created_At || new Date().toISOString(),\n  Approved_At: row.Approved_At || '',\n  Posted_At: row.Posted_At || '',\n  Scheduled_At: row.Scheduled_At || '',\n  Media_Type: row.Media_Type || 'IMAGE',\n  Video_URL: row.Video_URL || '',\n  needsImageGen: row.needsImageGen,\n  _usedCustomMsg: true\n};"
+      },
+      "id": "apply-custom-msg-1",
+      "name": "Apply Custom Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "let draft = {};\ntry { draft = $('Extract Gemini Image').item.json; } catch (e) { draft = $('Extract Gemini Image').all()[$itemIndex]?.json || {}; }\n\nconst up = $input.item.json || {};\nconst hostedUrl = up.data?.url || up.data?.display_url || '';\nconst modeLabel = draft._usedCustomMsg ? 'Custom message + footer' : 'Gemini caption + footer';\nconst note = hostedUrl\n  ? (modeLabel + ' & AI image hosted via ImgBB for @' + (draft._accountName || draft.Account) + '. Review and approve.')\n  : ('Image generated, but ImgBB upload failed: ' + JSON.stringify(up.error || up.message || up));\n\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Account: draft._accountName || draft.Account || '',\n  Topic: draft.Topic,\n  Image_URL: hostedUrl,\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Custom_Message: draft.Custom_Message || '',\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: note,\n  Created_At: draft.Created_At || new Date().toISOString(),\n  Approved_At: draft.Approved_At || '',\n  Posted_At: draft.Posted_At || '',\n  Scheduled_At: draft.Scheduled_At || '',\n  Media_Type: draft.Media_Type || 'IMAGE',\n  Video_URL: draft.Video_URL || ''\n};"
+      },
+      "id": "merge-img-studio-1",
+      "name": "Merge Image Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4000,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $input.item.json || {};\nconst note = draft._imageBase64\n  ? 'Image generated (base64), add imgbb_api_key in Workflow Config to auto-get public URL.'\n  : ('Caption ready. Image not generated (' + (draft._imageError || 'check billing/image model') + ').');\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Account: draft._accountName || draft.Account || '',\n  Topic: draft.Topic,\n  Image_URL: '',\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Custom_Message: draft.Custom_Message || '',\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: note,\n  Created_At: draft.Created_At || new Date().toISOString(),\n  Approved_At: draft.Approved_At || '',\n  Posted_At: draft.Posted_At || '',\n  Scheduled_At: draft.Scheduled_At || '',\n  Media_Type: draft.Media_Type || 'IMAGE',\n  Video_URL: draft.Video_URL || ''\n};"
+      },
+      "id": "prep-noimgbb-studio-1",
+      "name": "Prepare Draft (No ImgBB Upload)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $input.item.json || {};\nconst note = (draft.Media_Type === 'REELS') ? ('Reel caption + footer ready for @' + (draft._accountName || draft.Account) + '. Review & approve.') : draft._usedCustomMsg\n  ? 'Custom message + footer + custom image ready for @' + (draft._accountName || draft.Account) + '. Review and approve.'\n  : 'Gemini caption + footer generated using your custom Image_URL for @' + (draft._accountName || draft.Account) + '. Review and approve.';\nreturn {\n  row_number: draft.row_number,\n  _rowMode: draft._rowMode,\n  Account: draft._accountName || draft.Account || '',\n  Topic: draft.Topic,\n  Image_URL: draft.Image_URL,\n  Image_Prompt: draft.Image_Prompt,\n  Caption: draft.Caption,\n  Custom_Message: draft.Custom_Message || '',\n  Status: 'Needs Approval',\n  IG_Post_ID: draft.IG_Post_ID || '',\n  Notes: note,\n  Created_At: draft.Created_At || new Date().toISOString(),\n  Approved_At: draft.Approved_At || '',\n  Posted_At: draft.Posted_At || '',\n  Scheduled_At: draft.Scheduled_At || '',\n  Media_Type: draft.Media_Type || 'IMAGE',\n  Video_URL: draft.Video_URL || ''\n};"
+      },
+      "id": "prep-existing-img-studio-1",
+      "name": "Prepare Sheet Draft (Existing Image)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3280,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-testacc",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "test_account",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-testacc",
+      "name": "Is Test Account?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Accounts"
+        }
+      },
+      "id": "api-read-acc-test",
+      "name": "API Read Accounts (Test)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        420
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('API Config').first().json;\nconst b = $('Parse API Request').first().json.body || {};\nconst accs = $input.all().map(i => i.json || {}).filter(r => r.row_number !== undefined);\nconst acc = accs.find(a => Number(a.row_number) === Number(b.row_number)) || {};\nconst igId = String(acc.IG_Business_Account_ID || '').trim();\nconst tok = String(acc.IG_Access_Token || '').trim();\nreturn [{ json: { igId, tok, Account_Name: acc.Account_Name || '' } }];"
+      },
+      "id": "prep-acc-test",
+      "name": "Prep Account Test",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v22.0/{{ $json.igId }}?fields=id,username,name&access_token={{ $json.tok }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "meta-test-acc",
+      "name": "Meta Test Account",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        420
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const res = $input.first().json || {};\nconst meta = $('Prep Account Test').first().json;\nif (res.id) {\n  return [{ json: { ok: true, id: res.id, username: res.username || '', name: res.name || '', Account_Name: meta.Account_Name } }];\n}\nreturn [{ json: { ok: false, error: res.error?.message || res.message || JSON.stringify(res), Account_Name: meta.Account_Name, igId: meta.igId } }];"
+      },
+      "id": "fmt-test-resp",
+      "name": "Format Test Resp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-delposts",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "delete_posts",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-delposts",
+      "name": "Is Delete Posts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $('Parse API Request').first().json.body || {};\nconst rawList = Array.isArray(b.row_numbers) ? b.row_numbers : (b.row_number ? [b.row_number] : []);\nconst nums = Array.from(new Set(rawList.map(x => Number(x)).filter(n => Number.isInteger(n) && n >= 2)));\nnums.sort((a, b) => b - a);\nif (!nums.length) return [{ json: { _hasRows: false } }];\nreturn nums.map(n => ({ json: { _hasRows: true, row_number: n } }));"
+      },
+      "id": "prep-del-rows",
+      "name": "Prep Delete Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-delrows",
+              "leftValue": "={{ $json._hasRows }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-has-delrows",
+      "name": "Has Rows to Delete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "toDelete": "rows",
+        "startIndex": "={{ $json.row_number }}",
+        "numberToDelete": 1
+      },
+      "id": "api-del-post-rows",
+      "name": "API Delete Post Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1980,
+        520
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GSHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nconst row = $input.item.json || {};\nconst niche = row._brandNiche || cfg.brand_niche || 'Astrology Vastu';\nconst rawTopic = String(row.Topic || '').trim();\n// Use concise 3-5 word query so Google Autocomplete returns rich popular searches\nconst words = rawTopic ? rawTopic.split(/\\s+/).slice(0, 5).join(' ') : niche.split(/[,&]/)[0].trim();\nreturn {\n  ...row,\n  _trendQuery: words\n};"
+      },
+      "id": "prep-trend-query-1",
+      "name": "Prep Trend Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://suggestqueries.google.com/complete/search?client=firefox&q={{ encodeURIComponent($json._trendQuery) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "fetch-google-trends-1",
+      "name": "Fetch Google Search Trends",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2120,
+        620
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-login",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "login",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-login",
+      "name": "Is Login Action?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst makeToken = (u, p, sec) => {\n  const s = String(u) + ':' + String(p) + ':' + String(sec);\n  let h1 = 0x811c9dc5, h2 = 0x9e3779b9;\n  for (let i = 0; i < s.length; i++) {\n    const c = s.charCodeAt(i);\n    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;\n    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;\n  }\n  return u + '.' + h1.toString(36) + h2.toString(36);\n};\nconst parseUsers = (str) => String(str || '').split(',').map(x => x.trim()).filter(Boolean).map(pair => {\n  const idx = pair.indexOf(':');\n  return idx > 0 ? { u: pair.slice(0, idx).trim(), p: pair.slice(idx + 1).trim() } : null;\n}).filter(Boolean);\n\nconst cfg = $('API Config').first().json;\nconst b = $input.first().json.body || {};\nconst u = String(b.username || '').trim();\nconst p = String(b.password || '').trim();\nconst users = parseUsers(cfg.studio_users);\nconst secret = String(cfg.studio_secret || 'CHANGE_THIS_RANDOM_SECRET');\nconst found = users.find(x => x.u === u && x.p === p);\nif (!found) {\n  return [{ json: { ok: false, unauthorized: true, error: 'Invalid username or password' } }];\n}\nreturn [{ json: { ok: true, username: found.u, token: makeToken(found.u, found.p, secret) } }];"
+      },
+      "id": "handle-login-1",
+      "name": "Handle Login",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-api-auth",
+              "leftValue": "={{ $json._authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-api-auth",
+      "name": "Is API Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, unauthorized: true, error: \"Unauthorized: please sign in\" }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "resp-unauth-1",
+      "name": "Respond Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rcfg-users",
+              "name": "studio_users",
+              "value": "admin:CHANGE_THIS_PASSWORD",
+              "type": "string"
+            },
+            {
+              "id": "rcfg-sec",
+              "name": "studio_secret",
+              "value": "CHANGE_THIS_RANDOM_SECRET",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "run-auth-cfg",
+      "name": "Run Auth Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -80,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst makeToken = (u, p, sec) => {\n  const s = String(u) + ':' + String(p) + ':' + String(sec);\n  let h1 = 0x811c9dc5, h2 = 0x9e3779b9;\n  for (let i = 0; i < s.length; i++) {\n    const c = s.charCodeAt(i);\n    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;\n    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;\n  }\n  return u + '.' + h1.toString(36) + h2.toString(36);\n};\nconst parseUsers = (str) => String(str || '').split(',').map(x => x.trim()).filter(Boolean).map(pair => {\n  const idx = pair.indexOf(':');\n  return idx > 0 ? { u: pair.slice(0, idx).trim(), p: pair.slice(idx + 1).trim() } : null;\n}).filter(Boolean);\n\nconst cfg = $input.first().json;\nconst wh = $('Webhook: Run Queue Now').first().json;\nconst headers = wh.headers || {};\nconst body = wh.body && typeof wh.body === 'object' ? wh.body : wh;\nconst suppliedToken = String(headers['x-studio-token'] || headers['X-Studio-Token'] || body._auth || '').trim();\nconst users = parseUsers(cfg.studio_users);\nconst secret = String(cfg.studio_secret || 'CHANGE_THIS_RANDOM_SECRET');\nconst valid = users.some(entry => suppliedToken && suppliedToken === makeToken(entry.u, entry.p, secret));\nreturn [{ json: { _runAuthorized: valid } }];"
+      },
+      "id": "verify-run-tok",
+      "name": "Verify Run Token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-run-auth",
+              "leftValue": "={{ $json._runAuthorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-run-auth",
+      "name": "Is Run Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        200,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nconst row = $input.item.json || {};\nconst mediaType = String(row.Media_Type || 'IMAGE').trim().toUpperCase() === 'REELS' ? 'REELS' : 'IMAGE';\nconst igId = row._igBusinessId || cfg.ig_business_account_id;\nconst tok = row._igAccessToken || cfg.ig_access_token;\nconst cap = String(row.Caption || '').trim();\nconst imgUrl = String(row.Image_URL || '').trim();\nconst vidUrl = String(row.Video_URL || '').trim();\n\nlet valid = false;\nlet errReason = '';\nlet payload = null;\n\nif (!cap) {\n  errReason = 'Caption is required.';\n} else if (mediaType === 'REELS') {\n  if (!vidUrl.startsWith('https://')) {\n    errReason = 'For REELS, a public https:// Video_URL (.mp4) is required.';\n  } else {\n    valid = true;\n    payload = { media_type: 'REELS', video_url: vidUrl, caption: cap, share_to_feed: true, access_token: tok };\n  }\n} else {\n  if (!imgUrl.startsWith('https://')) {\n    errReason = 'For IMAGE, a public https:// Image_URL is required.';\n  } else {\n    valid = true;\n    payload = { image_url: imgUrl, caption: cap, access_token: tok };\n  }\n}\n\nreturn {\n  ...row,\n  Media_Type: mediaType,\n  _igBusinessId: igId,\n  _igAccessToken: tok,\n  _isValidPost: valid,\n  _invalidReason: errReason,\n  _igMediaPayload: payload\n};"
+      },
+      "id": "check-post-media-1",
+      "name": "Check Post Media",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-media",
+              "leftValue": "={{ $json._isValidPost }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-valid-studio-1",
+      "name": "Validate Approved Post",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1720,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { creation_id: String($input.item.json.id || ''), _tries: 0 };"
+      },
+      "id": "init-poll-state-1",
+      "name": "Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 8,
+        "unit": "seconds"
+      },
+      "id": "wait-ig-studio-1",
+      "name": "Wait for IG Media",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v22.0/{{ $json.creation_id }}?fields=status_code,status&access_token={{ $('Check Post Media').first().json._igAccessToken }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "check-ig-status-1",
+      "name": "Check IG Container Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Wait for IG Media').first().json || {};\nconst res = $input.item.json || {};\nconst tries = Number(prev._tries || 0) + 1;\nconst code = String(res.status_code || '').toUpperCase();\n\nlet _pollState = 'wait';\nif (code === 'FINISHED' || code === 'PUBLISHED') {\n  _pollState = 'ready';\n} else if (code === 'ERROR' || code === 'EXPIRED' || res.error || tries >= 12) {\n  _pollState = 'error';\n}\n\nreturn {\n  creation_id: prev.creation_id,\n  _tries: tries,\n  _pollState,\n  status_code: code,\n  error: res.error || (code === 'ERROR' ? res : (tries >= 12 ? { message: 'Timed out waiting for Instagram media processing' } : undefined))\n};"
+      },
+      "id": "eval-ig-status-1",
+      "name": "Evaluate Container Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2820,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-media-ready",
+              "leftValue": "={{ $json._pollState }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-media-ready-1",
+      "name": "Is Media Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3020,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-more-wait",
+              "leftValue": "={{ $json._pollState }}",
+              "rightValue": "wait",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-more-wait-1",
+      "name": "Needs More Wait?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3020,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Studio UI": {
+      "main": [
+        [
+          {
+            "node": "Render Studio HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Studio HTML": {
+      "main": [
+        [
+          {
+            "node": "Respond Studio HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: Studio API": {
+      "main": [
+        [
+          {
+            "node": "API Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Config": {
+      "main": [
+        [
+          {
+            "node": "Parse API Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse API Request": {
+      "main": [
+        [
+          {
+            "node": "Is Login Action?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Load Action?": {
+      "main": [
+        [
+          {
+            "node": "API Read Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Upload Image?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Read Posts": {
+      "main": [
+        [
+          {
+            "node": "Format Load Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Load Response": {
+      "main": [
+        [
+          {
+            "node": "Respond API JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Upload Image?": {
+      "main": [
+        [
+          {
+            "node": "API Upload to ImgBB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Save Account?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Upload to ImgBB": {
+      "main": [
+        [
+          {
+            "node": "Format Upload Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Upload Resp": {
+      "main": [
+        [
+          {
+            "node": "Respond API JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Create Post?": {
+      "main": [
+        [
+          {
+            "node": "API Read Accounts (Create)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Test Account?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep New Post Row": {
+      "main": [
+        [
+          {
+            "node": "API Append Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Append Post": {
+      "main": [
+        [
+          {
+            "node": "Format Mutate Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Update Post Row": {
+      "main": [
+        [
+          {
+            "node": "API Update Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Update Post": {
+      "main": [
+        [
+          {
+            "node": "Format Mutate Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Mutate Resp": {
+      "main": [
+        [
+          {
+            "node": "Respond API JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: Run Queue Now": {
+      "main": [
+        [
+          {
+            "node": "Run Auth Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "Read Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Sheet": {
+      "main": [
+        [
+          {
+            "node": "Route Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Is Approved to Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Approved to Publish?": {
+      "main": [
+        [
+          {
+            "node": "Check Post Media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs AI Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Approved Post": {
+      "main": [
+        [
+          {
+            "node": "IG Step 1: Create Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Invalid Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Step 1: Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Has Creation ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Creation ID?": {
+      "main": [
+        [
+          {
+            "node": "Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Container Error Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for IG Media": {
+      "main": [
+        [
+          {
+            "node": "Check IG Container Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Step 2: Publish Media": {
+      "main": [
+        [
+          {
+            "node": "Prepare Published Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Published Row": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet Posted": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Container Error Row": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Publish Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet Publish Error": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invalid Row": {
+      "main": [
+        [
+          {
+            "node": "Mark Invalid Approved Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Invalid Approved Row": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs AI Generation?": {
+      "main": [
+        [
+          {
+            "node": "Needs AI Chat?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs AI Chat?": {
+      "main": [
+        [
+          {
+            "node": "Prep Trend Query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply Custom Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Chat (Generate Content)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat (Generate Content)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Content": {
+      "main": [
+        [
+          {
+            "node": "Needs Image Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Custom Message": {
+      "main": [
+        [
+          {
+            "node": "Needs Image Generation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Image Generation?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Image Gen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Sheet Draft (Existing Image)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Image Gen": {
+      "main": [
+        [
+          {
+            "node": "Extract Gemini Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Gemini Image": {
+      "main": [
+        [
+          {
+            "node": "Can Upload to ImgBB?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Upload to ImgBB?": {
+      "main": [
+        [
+          {
+            "node": "Upload Image to ImgBB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Draft (No ImgBB Upload)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Image to ImgBB": {
+      "main": [
+        [
+          {
+            "node": "Merge Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Image Result": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Draft (No ImgBB Upload)": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sheet Draft (Existing Image)": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Existing Row?": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet Draft": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Sheet Draft": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between Rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Read Accounts": {
+      "main": [
+        [
+          {
+            "node": "API Read Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Save Account?": {
+      "main": [
+        [
+          {
+            "node": "API Read Accounts (Save)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Create Post?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Read Accounts (Save)": {
+      "main": [
+        [
+          {
+            "node": "Prep Account Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Account Row": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Account?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Existing Account?": {
+      "main": [
+        [
+          {
+            "node": "API Update Account",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "API Append Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Update Account": {
+      "main": [
+        [
+          {
+            "node": "Format Mutate Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Append Account": {
+      "main": [
+        [
+          {
+            "node": "Format Mutate Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Read Accounts (Create)": {
+      "main": [
+        [
+          {
+            "node": "Prep New Post Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Read Accounts (Update)": {
+      "main": [
+        [
+          {
+            "node": "Prep Update Post Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Accounts": {
+      "main": [
+        [
+          {
+            "node": "Read Content Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Test Account?": {
+      "main": [
+        [
+          {
+            "node": "API Read Accounts (Test)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Delete Posts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Read Accounts (Test)": {
+      "main": [
+        [
+          {
+            "node": "Prep Account Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Account Test": {
+      "main": [
+        [
+          {
+            "node": "Meta Test Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meta Test Account": {
+      "main": [
+        [
+          {
+            "node": "Format Test Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Test Resp": {
+      "main": [
+        [
+          {
+            "node": "Respond API JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Delete Posts?": {
+      "main": [
+        [
+          {
+            "node": "Prep Delete Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "API Read Accounts (Update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Delete Rows": {
+      "main": [
+        [
+          {
+            "node": "Has Rows to Delete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Rows to Delete?": {
+      "main": [
+        [
+          {
+            "node": "API Delete Post Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Mutate Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Delete Post Rows": {
+      "main": [
+        [
+          {
+            "node": "Format Mutate Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Trend Query": {
+      "main": [
+        [
+          {
+            "node": "Fetch Google Search Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Google Search Trends": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Login Action?": {
+      "main": [
+        [
+          {
+            "node": "Handle Login",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is API Authorized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Login": {
+      "main": [
+        [
+          {
+            "node": "Respond API JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is API Authorized?": {
+      "main": [
+        [
+          {
+            "node": "Is Load Action?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Auth Config": {
+      "main": [
+        [
+          {
+            "node": "Verify Run Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Run Token": {
+      "main": [
+        [
+          {
+            "node": "Is Run Authorized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Run Authorized?": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Check Post Media": {
+      "main": [
+        [
+          {
+            "node": "Validate Approved Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Wait for IG Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check IG Container Status": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Container Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Container Status": {
+      "main": [
+        [
+          {
+            "node": "Is Media Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Media Ready?": {
+      "main": [
+        [
+          {
+            "node": "IG Step 2: Publish Media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs More Wait?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs More Wait?": {
+      "main": [
+        [
+          {
+            "node": "Wait for IG Media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Container Error Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "tags": []
+}
